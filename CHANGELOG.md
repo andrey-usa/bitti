@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Built on navigera 0.19 (its `next`, 0.19.0 and later).
+
+### Security
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). navigera turns
+  on serde_json's `raw_value`, which both advisories need; with 1.0.154 a
+  1.7 MB crafted JSON value aborts the process with a stack overflow,
+  1.0.157 returns an error.
+
 ## [0.5.0] - 2026-11-25
 
 ### Added
