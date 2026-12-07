@@ -6,9 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
 ### Changed
 
-- Built on navigera 0.19 (its `next`, 0.19.0 and later).
+- Built on navigera 0.19.1. Scenarios run as before. The built-in
+  `bitti navigera` is navigera 0.19.1, so it gains what navigera added
+  since 0.18.0: Chrome spoken to in CBOR over its pipe, a scoped `ax`
+  that reads only its scope, fewer round trips per click, `ax` on
+  Firefox, Safari and WebDriver servers as Chrome prints it, and an
+  answer that names a document which is not the page asked for.
 
 ### Security
 
