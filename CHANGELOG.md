@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
+### Changed
+
+- Built on navigera 0.20.0. Scenarios run as before. The built-in
+  `bitti navigera` is navigera 0.20.0, so it gains what navigera changed
+  since 0.19.1: a read after a change prints again only what the change
+  reached, a click after a read skips an event-loop turn when nothing it
+  queued is still to run, `fill` is one round trip shorter, a small page
+  is read from Chrome's snapshot, and a Firefox, Safari or WebDriver read
+  that repeats the last one prints it again instead of anew. Its fixes
+  come too: what an action changed names the right element when several
+  lines read the same, and `start` no longer keeps a caller that reads
+  its output to the end waiting.
+
 ### Fixed
 
 - serde 1.0.230: 1.0.229, which the lockfile had, was yanked upstream.
