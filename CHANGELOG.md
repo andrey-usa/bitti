@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+### Changed
+
+- Built on navigera 0.21.0. Scenarios run as before. The built-in
+  `bitti navigera` is navigera 0.21.0, so it gains what navigera changed
+  since 0.20.0. Its default output says the same in fewer tokens: a table
+  row or a paragraph with links is one line, and `start` prints the
+  session's name alone. What an action changed in a table is told by row.
+  A command that needs an open page, typed without a session, is refused
+  at once with exit code 2 and told how to start one, where it ran in a
+  blank browser of its own.
+
+### Fixed
+
+- From navigera 0.21.0: an error the page threw once a click's request was
+  answered is said by the click, `wait --text` also takes the name of a
+  visible control, and a click no longer makes its own element
+  `clickable`.
+
 ## [0.7.0] - 2026-12-19
 
 ### Changed
