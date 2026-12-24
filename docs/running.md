@@ -19,7 +19,7 @@ bitti from-session <name> [--scenario <name>] [--out <file.bt>]
 bitti record <url> [--out <file.bt>] [--scenario <name>] [--headless] [--for <seconds>]
 bitti record --extend <file.bt> [--scenario <name>] [--base-url <url>] [--secrets <file>]
 bitti mcp [--headed] [--chromium <path>]
-bitti skill          # the agent skill (what an agent reads to write tests)
+bitti skill              # print the guide an agent reads to write tests
 bitti <command> --help   # that command's usage and options
 bitti --version
 ```

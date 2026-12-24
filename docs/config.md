@@ -10,7 +10,8 @@ paths = ["tests"]            # what to run when the command line names nothing
 workers = 4                  # or "auto"
 retries = 1
 reporters = ["github"]       # added to --reporter
-junit = "reports/junit.xml"  # also html, cucumber, allure, secrets, evidence, chromium
+# Also a path each: html, cucumber, allure, secrets, evidence, chromium
+junit = "reports/junit.xml"
 trace = "on-failure"         # or "all", "off"
 compare_report = ["html", "json"]  # what `expect download … compare` keeps
 [vars]                       # as --var; --var on the command line wins
@@ -21,7 +22,9 @@ command = "npm run dev"      # sh -c (cmd /C on Windows)
 cwd = "app"                  # where it runs (default: the config's directory)
 url = "http://127.0.0.1:3000/health"
 timeout_s = 60
-# reuse = true               # one already answering at url is used (default, except under CI: CI set and not empty, false or 0)
+# Use a server that already answers at url. The default is true, and false
+# under CI (when CI is set to anything but an empty value, "false" or "0").
+# reuse = true
 # env = { PORT = "3000" }
 
 [env.staging]                # --env staging: on top of the rest
