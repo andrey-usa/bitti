@@ -25,3 +25,12 @@ pub fn plain_io(e: &std::io::Error) -> String {
         None => text,
     }
 }
+
+/// The binary's own `write_file` (src/main.rs), which the recorder's modules use.
+pub fn write_file(path: &std::path::Path, text: impl AsRef<[u8]>) -> Result<(), String> {
+    path.parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, text))
+        .map_err(|e| format!("could not write {}: {}", path.display(), plain_io(&e)))
+}
