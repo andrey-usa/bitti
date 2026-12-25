@@ -1,7 +1,8 @@
 //! When a step's element isn't there: what on the page comes closest, as
 //! locators the step could use instead. Ranked from navigera's `ax` tree by
-//! how alike the names are (letter pairs in common) and whether the role
-//! is the one asked for. No model involved.
+//! how alike the names are (letter pairs in common), whether the role is the
+//! one asked for or one the step can act on, and whether the page has it
+//! once. No model involved.
 
 use serde_json::Value;
 
@@ -10,11 +11,29 @@ use serde_json::Value;
 pub struct Wanted {
     pub role: Option<String>,
     pub name: Option<String>,
+    /// The step acts on its element (`click`, `fill`), or only reads it.
+    pub acts: bool,
+    /// The roles such a step can act on; empty: any.
+    pub fits: &'static [&'static str],
+}
+
+/// What a step can act on, by its first word: a label's text is no repair
+/// for a `fill`.
+fn fits(op: &str) -> &'static [&'static str] {
+    match op {
+        "fill" | "type" => &["textbox", "searchbox", "combobox", "spinbutton"],
+        "select" => &["combobox", "listbox"],
+        "check" | "uncheck" => &["checkbox", "radio", "switch"],
+        _ => &[],
+    }
 }
 
 /// The `--role/--name/--text/--label/--placeholder/--testid` a step gave.
 pub fn wanted(words: &[String]) -> Option<Wanted> {
-    let mut w = Wanted::default();
+    let op = words.first().map(String::as_str).unwrap_or("");
+    // An `expect` comes as its target's flags, with no word before them.
+    let acts = !op.starts_with("--") && !matches!(op, "get" | "is" | "wait" | "ax" | "screenshot");
+    let mut w = Wanted { acts, fits: fits(op), ..Wanted::default() };
     let mut i = 0;
     while i + 1 < words.len() {
         let v = words[i + 1].clone();
@@ -92,7 +111,7 @@ pub fn from_tree(text: &str) -> Vec<Value> {
     let line = regex::Regex::new(r#"^\s*- ([a-z]+) "((?:[^"\\]|\\.)*)""#).expect("a valid pattern");
     text.lines()
         .filter_map(|l| line.captures(l))
-        .map(|c| serde_json::json!({"role": &c[1], "name": c[2].replace("\\\"", "\"").replace("\\\\", "\\")}))
+        .map(|c| serde_json::json!({"role": &c[1], "name": c[2].replace("\\\"", "\"").replace("\\\\", "\\"), "tree": true}))
         .collect()
 }
 
@@ -102,6 +121,13 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
     // Each locator once, in one hash lookup: a long page has thousands of
     // close names, and scanning what is already kept for each node would be quadratic.
     let mut seen = std::collections::HashSet::new();
+    // How often the page has each name: the flat list and the tree
+    // (`from_tree`) both have most elements, so each is counted by itself.
+    let mut times: std::collections::HashMap<(bool, &str, &str), usize> = std::collections::HashMap::new();
+    for node in ax.as_array().into_iter().flatten() {
+        let word = |k: &str| node.get(k).and_then(Value::as_str).unwrap_or("").trim();
+        *times.entry((node.get("tree").is_some(), word("role"), word("name"))).or_default() += 1;
+    }
     for node in ax.as_array().into_iter().flatten() {
         let role = node.get("role").and_then(Value::as_str).unwrap_or("");
         let name = node.get("name").and_then(Value::as_str).unwrap_or("").trim();
@@ -109,7 +135,7 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
             continue;
         }
         let named = NAMED_ROLES.contains(&role);
-        if !named && role != "StaticText" {
+        if !named && role != "StaticText" || !want.fits.is_empty() && !want.fits.contains(&role) {
             continue;
         }
         let mut score = match &want.name {
@@ -119,7 +145,13 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
         match &want.role {
             Some(r) if r == role => score += 0.15,
             Some(_) => score -= 0.1,
+            // A step that acts: a control before the text that names it.
+            None if want.acts && !named => score -= 0.1,
             None => {}
+        }
+        // A name the page has several times would find the first of them.
+        if want.acts && [true, false].iter().any(|tree| times.get(&(*tree, role, name)).is_some_and(|n| *n > 1)) {
+            score -= 0.15;
         }
         if score < 0.35 {
             continue;
@@ -158,11 +190,42 @@ mod tests {
             serde_json::json!([{"role": "link", "name": "Continue shopping"}, {"role": "StaticText", "name": "0"}]);
         assert_eq!(rank(&ax, &want, 3)[0].1, "--role link --name \"Continue shopping\"");
         assert_eq!(wanted(&["--selector".into(), "#x".into()]), None);
+        // A step that fills in takes a field, not the label's text beside it.
+        let form = serde_json::json!([
+            {"role": "StaticText", "name": "Name"}, {"role": "textbox", "name": "Name"},
+            {"role": "StaticText", "name": "Gift wrap"}, {"role": "checkbox", "name": "Wrap it as a gift"},
+        ]);
+        let first = |ax: &Value, words: &[&str]| {
+            let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+            rank(ax, &wanted(&words).unwrap(), 3).into_iter().map(|c| c.1).collect::<Vec<_>>()
+        };
+        assert_eq!(first(&form, &["fill", "--label", "Full name", "Ada"]), ["--role textbox --name \"Name\""]);
+        assert_eq!(first(&form, &["check", "--label", "Gift wrap"]), ["--role checkbox --name \"Wrap it as a gift\""]);
+        // A click takes the control, not the text in it.
+        let pay = serde_json::json!([
+            {"role": "StaticText", "name": "Place order"}, {"role": "button", "name": "Place order"},
+        ]);
+        assert_eq!(first(&pay, &["click", "--text", "Place my order"])[0], "--role button --name \"Place order\"");
+        // An `expect` only reads: the text itself is a fair answer.
+        assert_eq!(first(&pay, &["--text", "Place my order"])[0], "--text \"Place order\"");
+        // One button, in the list and in the tree: still one.
+        let score =
+            |ax: &Value| rank(ax, &wanted(&["click".into(), "--text".into(), "Pay nov".into()]).unwrap(), 1)[0].2;
+        let one = serde_json::json!([{"role": "button", "name": "Pay now"}]);
+        let both = serde_json::json!([one[0], {"role": "button", "name": "Pay now", "tree": true}]);
+        assert_eq!(score(&one), score(&both));
+        // Three buttons that say the same: the one with a name of its own comes first.
+        let shop = serde_json::json!([
+            {"role": "StaticText", "name": "Add to cart"}, {"role": "button", "name": "Add to cart: Blue mug"},
+            {"role": "StaticText", "name": "Add to cart"}, {"role": "button", "name": "Add to cart: Desk lamp"},
+        ]);
+        let words = ["click", "--text", "Add to cart: Green mug"];
+        assert_eq!(first(&shop, &words)[0], "--role button --name \"Add to cart: Blue mug\"");
         assert_eq!(quote("Pay $5 \"now\""), "\"Pay \\$5 \\\"now\\\"\"");
         // A button inside a frame comes from the text tree.
         let tree = "page \"\" x\n- button \"Outer\" [ref=7]\n- Iframe:\n  - document [ref=3]:\n    - button \"Subscibe \\\"now\\\"\" [ref=13]\n";
         let nodes = from_tree(tree);
-        assert_eq!(nodes[1], serde_json::json!({"role": "button", "name": "Subscibe \"now\""}));
+        assert_eq!(nodes[1], serde_json::json!({"role": "button", "name": "Subscibe \"now\"", "tree": true}));
         let want = wanted(&["--role".into(), "button".into(), "--name".into(), "Subscribe \"now\"".into()]).unwrap();
         assert_eq!(rank(&Value::Array(nodes), &want, 3)[0].0, "button \"Subscibe \\\"now\\\"\"");
     }
