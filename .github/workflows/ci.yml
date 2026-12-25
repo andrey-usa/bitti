@@ -91,7 +91,7 @@ jobs:
       # The reference has to name every option, step and check.
       - name: The docs' examples
         if: runner.os == 'Linux'
-        run: python3 docs-site/examples.py --binary target/debug/bitti --reference docs
+        run: python3 docs-site/examples.py --binary target/debug/bitti --reference docs README.md
       # A screenshot test that fails leaves its directory behind: baselines,
       # the capture that differed and the diff. The numbers in the log don't
       # say what the capture showed.

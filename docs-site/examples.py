@@ -62,11 +62,12 @@ MARK = "--examples-done--"
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
 REF = re.compile(r"\bref=(\d+)")
 SKIP = "…"  # any text
+ICON = re.compile(r"\s+net #\d+ GET \d+ Other /favicon\.ico ")  # in a trace, under any step: the browser picks the moment
 NAME = re.compile(r"(?:#|//) ((?:[\w@.-]+/)*[\w@.-]+\.\w+)")
 ENGINE = re.compile(r"--engine[ =](lightpanda)\b")
 # What two runs of one command may print differently.
 VARIES = (
-    (re.compile(r"\d+(?:\.\d+)? m?s\b"), r"\d+(?:\.\d+)? m?s"),
+    (re.compile(r" *\d+(?:\.\d+)? m?s\b"), r" *\d+(?:\.\d+)? m?s"),  # a trace's times end in one column
     (re.compile(r"\d+(?:\.\d+)? (?:[kMG]i?)?B\b"), r"\d+(?:\.\d+)? (?:[kMG]i?)?B"),
     (re.compile(r"\bruns/\d[\d-]*"), r"runs/\d[\d-]*"),
     (re.compile(r"\bref=\d+"), r"ref=\d+"),
@@ -313,7 +314,7 @@ def run_page(file, binary, navigera, write):
                 if "navigera " in what:  # the page's refs are the ones this run gave
                     ran = re.sub(r"(?<![\w.=/:-])(\d+)(?![\w.:/-])", lambda m: refs.get(m.group(1), m.group(1)), what)
                 printed, _ = here.shell.run(here.there(ran))
-                got = here.back(printed).split("\n") if printed else []
+                got = [x for x in here.back(printed).split("\n") if not ICON.match(x)] if printed else []
                 count += 1
                 ask = re.fullmatch(r"\?(?: (\d+))?", "\n".join(shown).strip())
                 if ask and write:

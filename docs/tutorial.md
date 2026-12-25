@@ -73,7 +73,6 @@ FAIL  tests/order.bt:3  An order can be placed  (5.2 s)
       at https://navigera.dev/practice/, title "Practice shop"
       nearest on the page:
         1. button "Place order"   --role button --name "Place order"   0.87
-        2. heading "Your order"   --role heading --name "Your order"   0.45
       fix: bitti fix tests/order.bt:9 --use 1
       screenshot .bitti/runs/1798176211/order-an-order-can-be-placed/screenshot.png
 0 passed, 1 failed in 5.4 s

@@ -22,3 +22,4 @@ additional-css = ["theme/docs.css"]
 "/reference/checks-soft.html" = "checks.html"
 "/reference/failures.html" = "../guides/fix-a-test.html"
 "/reference/running.html" = "run.html"
+"/start/quick-start.html" = "tutorial.html"

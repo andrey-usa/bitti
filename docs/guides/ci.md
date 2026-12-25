@@ -14,7 +14,7 @@ jobs:
         id: bitti
         with:
           paths: tests
-          args: --retries 1 --junit report.xml --html report.html --trace on-failure
+          args: --retries 1 --html report.html --trace on-failure
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

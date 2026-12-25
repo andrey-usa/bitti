@@ -110,9 +110,9 @@ mark{background:light-dark(#fbdccf,#6b3520);color:inherit;border-radius:3px}
 .docs main tbody tr:first-child :is(th,td){font-weight:400;color:inherit}
 .docs main tbody tr:last-child :is(th,td){border-bottom:1px solid var(--line)}
 .docs main tr:has(>:nth-child(6))>:not(:last-child){padding-right:14px}
-/* two columns: the first is as wide in every table of a page, so that they line up */
+/* two columns: the first is as wide in every table of a page, so that they line up; the build says how wide */
 .docs main :is(th,td):first-child{min-width:5em}
-.docs main tr:not(:has(>:nth-child(3)))>:first-child{width:34%}
+.docs main tr:not(:has(>:nth-child(3)))>:first-child{width:var(--first,34%)}
 /* figures of one width in the number columns alone: in words they push hyphens apart */
 .docs main td{font-variant-numeric:normal}
 .docs main :is(th,td)[style*=right]{text-align:right}.docs main td[style*=right]{white-space:nowrap;font-variant-numeric:tabular-nums}

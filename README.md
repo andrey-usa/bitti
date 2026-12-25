@@ -2,6 +2,7 @@
 
 **Web tests in plain text.** One step on a line, and no code. bitti runs them on real Chrome, and shows you what to change when one fails.
 
+<!-- run -->
 ```bt
 # tests/shop.bt
 base https://navigera.dev
@@ -47,19 +48,35 @@ bitti uses the Chrome on your computer. On a machine without one, `bitti naviger
 
 ## Quick start
 
-Save the test above as `tests/shop.bt` and run it:
+Save the test above as `tests/shop.bt` and run it with `bitti run tests`. It tests a [practice shop](https://navigera.dev/practice/) that is online for this.
 
-```sh
-bitti run tests
+Now see what a failure looks like. In the file, write `Order now` in place of `Place order`, and run it again:
+
+<!-- run: sed -i 's/"Place order"/"Order now"/' tests/shop.bt -->
+```console
+$ bitti run tests
+FAIL  tests/shop.bt:3  An order can be placed  (5.2 s)
+      line 7: click --text "Order now"
+      click text "Order now": no element with text "Order now" within 5000 ms (the screenshot shows the page; a locator such as --role button --name "…" or --label may find it)
+      at https://navigera.dev/practice/, title "Practice shop"
+      nearest on the page:
+        1. button "Place order"   --role button --name "Place order"   0.44
+      fix: bitti fix tests/shop.bt:7 --use 1
+      screenshot .bitti/runs/1798179954/shop-an-order-can-be-placed/screenshot.png
+0 passed, 1 failed in 5.4 s
+$ bitti fix tests/shop.bt:7 --use 1
+tests/shop.bt:7
+  - click --text "Order now"
+  + click --role button --name "Place order"
 ```
 
-It tests a [practice shop](https://navigera.dev/practice/) that is online for this. To test your own site, put its address after `base`.
-
-[Your first test](https://andrey-usa.github.io/bitti/start/tutorial.html) goes on from here: a form, a failure, and how bitti repairs it. Or use your site by hand while bitti writes the steps:
+To test your own site, put its address after `base`. Or use the site by hand, and bitti writes the steps:
 
 ```sh
 bitti record http://localhost:3000 --out tests/order.bt
 ```
+
+[Your first test](https://andrey-usa.github.io/bitti/start/tutorial.html) goes through all of this step by step.
 
 ## For AI agents
 

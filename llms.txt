@@ -7,7 +7,6 @@ Each page below is markdown. The whole site in one file: https://andrey-usa.gith
 ## Start
 
 - [Install](https://andrey-usa.github.io/bitti/start/install.md): Every way to install it, and how to check that it works.
-- [Quick start](https://andrey-usa.github.io/bitti/start/quick-start.md): One small test, on a page that is online for this.
 - [Your first test](https://andrey-usa.github.io/bitti/start/tutorial.md): Put a lamp in a cart and order it, step by step.
 - [Examples](https://andrey-usa.github.io/bitti/start/examples.md): Whole test files for a small demo shop.
 

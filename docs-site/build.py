@@ -84,7 +84,8 @@ FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 INLINE_LINK = re.compile(r"(!?)\[((?:[^\]\\]|\\.)*)\]\(<?([^)\s>]+)>?((?:\s+\"[^\"]*\")?)\)")
 REF_DEF = re.compile(r"^([ \t]{0,3}\[[^\]]+\]:[ \t]*)<?(\S+?)>?(\s.*)?$")
 HTML_ATTR = re.compile(r"""(\s(href|src|srcset)=)(["'])([^"'\s]+)\3""")
-OPTION = re.compile(r"(?<![\w-])--?[A-Za-z][\w-]{1,30}(?![\w-])")  # in long code, never broken in two
+# In long code, never broken in two: an option, and a word with a hyphen in it.
+OPTION = re.compile(r"(?<![\w-])(?:--?[A-Za-z][\w-]{1,30}|[A-Za-z]+(?:-[A-Za-z]+)+)(?![\w-])")
 INCLUDE = re.compile(r"\{\{#(include|rustdoc_include)\s+([^}\s:]+)([^}]*)\}\}")
 CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
 SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.I)
@@ -689,7 +690,7 @@ def write_site(cfg, pages, linker, binary):
         body = re.sub(r"\n{3,}", "\n\n", linker.text(page))
         if page is pages[0]:
             title = page.title_html or f"# {cfg['name']}"
-            if START.exists():  # the start page has the logo, and badges are for the README
+            if START.exists() or "front" in cfg:  # the logo is in every page's head, and badges are for the README
                 title, body = f"# {cfg['name']} docs", for_agents(body)
             listed = tiles(cfg, pages[1:]) if "front" in cfg else contents(cfg, pages[1:], "", ".md", True)
             text = (NOTE.format(src=f"{page.files[0]} and docs-site/site.toml") + f"\n\n{title}\n\n{body}\n\n"
@@ -837,6 +838,22 @@ def data_bars(table, name):
     return table.replace('class="table-wrapper"', 'class="table-wrapper drawn"', 1)
 
 
+def first_column(text):
+    """How wide the first column of a page's two-column tables is, in percent: a
+    command in it stays on one line as far as half the table allows, and the words
+    beside it wrap instead. One width for the page, so that its tables line up."""
+    longest = 0
+    for table in re.findall(r"<table>.*?</table>", text, re.S):
+        for row in re.findall(r"<tr>.*?</tr>", table, re.S):
+            cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+            if len(cells) == 2:
+                for code in re.findall(r"<code[^>]*>(.*?)</code>", cells[0], re.S):
+                    chars = len(plain(code))
+                    longest = max(longest, chars if chars <= 45 else 0)
+    # A character is 8.3 px of the 760 a table has, and 20 px part the columns.
+    return min(52, max(34, round((longest * 8.3 + 22) / 7.6)))
+
+
 def finish_html(cfg, pages):
     """What only this build knows of a page, put where the theme asks for it: its part
     of the docs, where to change it, its own description; short code never breaks."""
@@ -852,6 +869,8 @@ def finish_html(cfg, pages):
             links.append(f'<a href="{pathlib.PurePosixPath(page.path).name}">Read it as markdown</a>')
             text = text.replace("<!--source-->", f'<p class="source">{" · ".join(links)}</p>', 1)
         text = text.replace("<!--part-->", f'<p class="part">{html.escape(page.part)}</p>' if page.part else "", 1)
+        if first_column(text) != 34:
+            text = text.replace('<body class="docs"', f'<body class="docs" style="--first:{first_column(text)}%"', 1)
         if page is pages[0]:  # its contents are drawn as tiles
             text = text.replace('<body class="docs"', '<body class="docs" data-front', 1)
         text = re.sub(r'<!-- bars -->\s*(<div class="table-wrapper">.*?</table>)', lambda m: data_bars(m.group(1), cfg["name"]),
@@ -876,7 +895,7 @@ def check_html():
         if (HOME / f.relative_to(BOOK)).exists():  # ours whole: its menus, pictures and scripts too
             found = re.findall(r'\b(?:href|src|poster)="([^"]+)"', text)
         else:
-            found = re.findall(r'href="([^"]+)"', text.split("<main>", 1)[-1].split("</main>", 1)[0])
+            found = re.findall(r'\b(?:href|src|srcset)="([^"]+)"', text.split("<main>", 1)[-1].split("</main>", 1)[0])
         for href in found:
             if SCHEME.match(href):
                 continue

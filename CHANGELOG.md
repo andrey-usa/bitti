@@ -14,7 +14,8 @@ All notable changes to this project are documented here. The format follows
 - `bitti trace` without a folder shows the latest run, as its help says, and
   `bitti trace 7` shows line 7 of it.
 - Suggestions fit the step: a `fill` is offered fields, a `select` lists and
-  a `check` boxes. For a click, a button comes before the field beside it.
+  a `check` boxes. For a click, a button comes before a field, and before a
+  heading or a text that can't be clicked.
 - `print` shows a plain text too, such as `print "got here"`.
 - The HTML report is easy to read in dark mode, and its times line up.
 - A recording begins with a line that says what to do with it.
