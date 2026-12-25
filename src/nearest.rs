@@ -15,13 +15,18 @@ pub struct Wanted {
     pub acts: bool,
     /// The roles such a step can act on; empty: any.
     pub fits: &'static [&'static str],
+    /// The step clicks: a field is a poor guess for the words on a button.
+    pub clicks: bool,
 }
+
+/// What `fill` can act on.
+const FIELDS: &[&str] = &["textbox", "searchbox", "combobox", "spinbutton"];
 
 /// What a step can act on, by its first word: a label's text is no repair
 /// for a `fill`.
 fn fits(op: &str) -> &'static [&'static str] {
     match op {
-        "fill" | "type" => &["textbox", "searchbox", "combobox", "spinbutton"],
+        "fill" | "type" => FIELDS,
         "select" => &["combobox", "listbox"],
         "check" | "uncheck" => &["checkbox", "radio", "switch"],
         _ => &[],
@@ -33,7 +38,8 @@ pub fn wanted(words: &[String]) -> Option<Wanted> {
     let op = words.first().map(String::as_str).unwrap_or("");
     // An `expect` comes as its target's flags, with no word before them.
     let acts = !op.starts_with("--") && !matches!(op, "get" | "is" | "wait" | "ax" | "screenshot");
-    let mut w = Wanted { acts, fits: fits(op), ..Wanted::default() };
+    let clicks = matches!(op, "click" | "dblclick");
+    let mut w = Wanted { acts, fits: fits(op), clicks, ..Wanted::default() };
     let mut i = 0;
     while i + 1 < words.len() {
         let v = words[i + 1].clone();
@@ -146,7 +152,7 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
             Some(r) if r == role => score += 0.15,
             Some(_) => score -= 0.1,
             // A step that acts: a control before the text that names it.
-            None if want.acts && !named => score -= 0.1,
+            None if want.acts && !named || want.clicks && FIELDS.contains(&role) => score -= 0.1,
             None => {}
         }
         // A name the page has several times would find the first of them.
@@ -206,6 +212,13 @@ mod tests {
             {"role": "StaticText", "name": "Place order"}, {"role": "button", "name": "Place order"},
         ]);
         assert_eq!(first(&pay, &["click", "--text", "Place my order"])[0], "--role button --name \"Place order\"");
+        // ... and the button rather than the field beside it, unless the step says a field.
+        let coupon = serde_json::json!([
+            {"role": "textbox", "name": "Coupon code"}, {"role": "button", "name": "Apply coupon"},
+        ]);
+        assert_eq!(first(&coupon, &["click", "--text", "Use coupon"])[0], "--role button --name \"Apply coupon\"");
+        let field = ["click", "--role", "textbox", "--name", "Use coupon"];
+        assert_eq!(first(&coupon, &field)[0], "--role textbox --name \"Coupon code\"");
         // An `expect` only reads: the text itself is a fair answer.
         assert_eq!(first(&pay, &["--text", "Place my order"])[0], "--text \"Place order\"");
         // One button, in the list and in the tree: still one.
