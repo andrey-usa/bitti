@@ -105,7 +105,7 @@ Put these before the `goto`. The next scenario starts without them.
 | `route "*/api/*" --abort` | [Answers requests](../guides/mock.md) in the server's place |
 | `clock install --time 2026-12-24` | [The page's time](../guides/clock.md) |
 | `cookies set theme dark --url https://shop.example` | A cookie |
-| `state load customer.json` | Cookies and storage that `state save` wrote |
+| `state load customer.json` | Cookies and storage that `state save customer.json` wrote |
 | `passkey on` | Answers passkey questions, with nobody there |
 
 ## Save what you see

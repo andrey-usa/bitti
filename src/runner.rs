@@ -709,6 +709,7 @@ impl Runner {
             result.video = self.stop_video(dir, keep);
         }
         let mask = scope.masker();
+        let mut lost = None;
         if tracing && (self.opts.trace == crate::trace::Trace::All || result.failure.is_some()) {
             let dir = self.evidence_dir(suite, &scenario.name);
             let head = serde_json::json!({
@@ -716,26 +717,21 @@ impl Runner {
                 "passed": result.failure.is_none(), "ms": result.ms,
             });
             let text: String = std::iter::once(head).chain(trace).map(|v| mask(&v.to_string()) + "\n").collect();
-            if std::fs::create_dir_all(&dir).is_ok() {
-                let _ = std::fs::write(dir.join("trace.jsonl"), text);
-                if let Some(ax) = ax_at_failure {
-                    let _ = std::fs::write(dir.join("ax.txt"), mask(&ax));
-                }
-                // The ax tree is text and is masked like the rest; a
-                // screenshot is pixels (as with the failure's own).
-                for (name, bytes) in files {
-                    let bytes = if name.ends_with(".txt") {
-                        mask(&String::from_utf8_lossy(&bytes)).into_bytes()
-                    } else {
-                        bytes
-                    };
-                    let _ = std::fs::write(dir.join(name), bytes);
-                }
-                result.trace = Some(dir);
-            }
+            let ax = ax_at_failure.map(|ax| ("ax.txt".to_string(), ax.into_bytes()));
+            // The ax tree is text and is masked like the rest; a
+            // screenshot is pixels (as with the failure's own).
+            let files = ax.into_iter().chain(files).map(|(name, bytes)| match name.ends_with(".txt") {
+                true => (name, mask(&String::from_utf8_lossy(&bytes)).into_bytes()),
+                false => (name, bytes),
+            });
+            let written = std::iter::once(("trace.jsonl".to_string(), text.into_bytes()))
+                .chain(files)
+                .try_for_each(|(name, bytes)| crate::write_file(&dir.join(name), bytes));
+            lost = written.err();
+            result.trace = dir.join("trace.jsonl").exists().then_some(dir);
         }
         result.saved = scope.saved.into_iter().map(|(k, v)| (k, mask(&v))).collect();
-        result.notes = scope.notes.iter().map(|n| mask(n)).collect();
+        result.notes = scope.notes.iter().map(|n| mask(n)).chain(lost).collect();
         for step in result.steps.iter_mut() {
             step.text = mask(&step.text);
         }
@@ -990,12 +986,25 @@ impl Runner {
     ) -> Result<(), String> {
         match action {
             Action::Command(words) => {
-                let words = scope.words(words)?;
+                let mut words = scope.words(words)?;
+                // `state save` writes where the run was started, and a file to
+                // load is looked for beside the test first.
+                if let [state, load, path, ..] = words.as_mut_slice() {
+                    let beside = scope.bt.parent().unwrap_or(Path::new(""));
+                    let started = Path::new(path.as_str()).strip_prefix(beside).ok().map(Path::to_path_buf);
+                    if state == "state" && load == "load" && !Path::new(path.as_str()).exists() {
+                        if let Some(p) = started.filter(|p| p.exists()) {
+                            *path = p.display().to_string();
+                        }
+                    }
+                }
                 if let [op, flag, ms] = words.as_slice() {
                     if op == "wait" && flag == "--ms" && self.bare {
                         let ms: u64 = ms.parse().map_err(|_| format!("wait --ms takes milliseconds, not {ms:?}"))?;
-                        std::thread::sleep(Duration::from_millis(ms));
-                        return Ok(());
+                        let left = self.capped(Duration::from_millis(ms));
+                        std::thread::sleep(left);
+                        let slept = left.as_millis();
+                        return if slept < ms.into() { Err(format!("wait: {slept} of {ms} ms")) } else { Ok(()) };
                     }
                 }
                 // `--slowmo`: a moment to watch each action happen.
@@ -1360,7 +1369,10 @@ impl Runner {
                 .is_some_and(|age| age.as_secs() < ttl)
         });
         let result = if reusable { Ok(path) } else { self.sign_in(auth, suite, &dir, path) };
-        *done = Some(result.clone());
+        // One this scenario had no time for may work for the next.
+        if result.is_ok() || self.cap.is_none_or(|until| Instant::now() < until) {
+            *done = Some(result.clone());
+        }
         result
     }
 
@@ -1382,6 +1394,7 @@ impl Runner {
             self.fork().map_err(|e| format!("auth {}: {e:#}", auth.name))?
         };
         aux.base = self.base.clone();
+        aux.cap = self.cap;
         let label = format!("auth {}", auth.name);
         let mut scope = Scope::new(suite, &label, BTreeMap::new(), &self.opts, &BTreeMap::new());
         let file = auth.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1432,7 +1445,7 @@ impl Runner {
         eprintln!("HANDOFF line {}: the browser is on screen for you; {what}", step.line);
         let res = match until {
             Some(c) => {
-                let deadline = Instant::now() + Duration::from_millis(c.timeout_ms.unwrap_or(300_000));
+                let deadline = Instant::now() + self.capped(Duration::from_millis(c.timeout_ms.unwrap_or(300_000)));
                 loop {
                     let look = Expect { timeout_ms: Some(0), ..c.clone() };
                     let entered = matches!(enter(Some(Duration::from_millis(250))), Ok(true));
@@ -1502,8 +1515,9 @@ impl Runner {
                 words.join(" ")
             ));
         }
+        let until = self.cap;
         let driver = self.driver().map_err(|e| browser_failed(&format!("{e:#}")))?;
-        driver.run_op(&cmd).map(|o| o.result).map_err(|e| format!("{e:#}"))
+        driver.run_op_until(&cmd, until).map(|o| o.result).map_err(|e| format!("{e:#}"))
     }
 
     /// `goto /cart` against the base URL.
@@ -1629,6 +1643,9 @@ impl Runner {
         let deadline = Instant::now() + limit;
         let value = scope.word(&e.value)?;
         let mut woken = false;
+        // An audit reads the whole page: each one comes a little later.
+        let audit = matches!(e.subject, Subject::Accessible { .. });
+        let mut pause = if audit { POLL * 4 } else { POLL };
         self.shot_watch = None;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -1673,7 +1690,10 @@ impl Runner {
                 }
                 woken = true;
             }
-            std::thread::sleep(POLL);
+            std::thread::sleep(pause.min(deadline.saturating_duration_since(Instant::now())));
+            if audit {
+                pause = (pause * 2).min(Duration::from_secs(1));
+            }
         }
     }
 

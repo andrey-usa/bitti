@@ -1142,15 +1142,9 @@ fn check_suite(suite: &Suite, read: &mut std::collections::HashSet<(PathBuf, usi
                         });
                     }
                 }
+                check(under(&st.action), file, suite, read)?;
                 let action = match &st.action {
                     Action::Optional(a) => a.as_ref(),
-                    Action::If { steps, .. }
-                    | Action::Exec { steps, .. }
-                    | Action::Http { steps, .. }
-                    | Action::Retry { steps, .. } => {
-                        check(steps, file, suite, read)?;
-                        continue;
-                    }
                     a => a,
                 };
                 // A browser step navigera would refuse (a misspelled step,
@@ -1217,13 +1211,11 @@ fn check_suite(suite: &Suite, read: &mut std::collections::HashSet<(PathBuf, usi
     Ok(())
 }
 
-/// Files a step reads (`upload`, `state load`, `eval --file`, `init-script
-/// --file`, `route --body-file`, `route --har`) are found next to the `.bt` file, as `use`
-/// and `for each` are, so a suite runs the same from any directory. Absolute
-/// paths, `-` (stdin) and paths that start with a variable are left alone.
+/// Files a step reads are found next to the `.bt` file, as `use` and `for
+/// each` are, so a suite runs the same from any directory. Absolute paths,
+/// `-` (stdin) and paths that start with a variable are left alone.
 fn anchor_inputs(action: &mut Action, dir: &Path) {
-    let words = match action {
-        Action::Command(w) | Action::Print(w) | Action::Save { command: w, .. } => w,
+    match action {
         Action::Optional(inner) => return anchor_inputs(inner, dir),
         Action::Exec { argv, dir: d, .. } => {
             // It runs there; a program named by a path is found from there.
@@ -1237,56 +1229,62 @@ fn anchor_inputs(action: &mut Action, dir: &Path) {
                     *p = std::path::absolute(&at).unwrap_or(at).to_string_lossy().into_owned();
                 }
             }
-            return;
         }
-        Action::Expect(Expect { subject: crate::expect::Subject::DownloadCompare { expected: f, .. }, .. }) => {
-            if !f.starts_with("${") && Path::new(f.as_str()).is_relative() {
-                *f = dir.join(f.as_str()).to_string_lossy().into_owned();
-            }
-            return;
+        _ => {}
+    }
+    each_input(action, &mut |path| {
+        if !path.is_empty() && path != "-" && !path.starts_with("${") && Path::new(path.as_str()).is_relative() {
+            *path = dir.join(path.as_str()).to_string_lossy().into_owned();
         }
-        Action::Expect(Expect { subject: crate::expect::Subject::JsFile(f), .. })
-        | Action::Expect(Expect { subject: crate::expect::Subject::JsonSchema { file: f, .. }, .. })
-        | Action::If { cond: Expect { subject: crate::expect::Subject::JsFile(f), .. }, .. } => {
-            if !f.starts_with("${") && Path::new(f.as_str()).is_relative() {
-                *f = dir.join(f.as_str()).to_string_lossy().into_owned();
+    });
+}
+
+/// The path of each file a step reads: `upload`, `state load`, `eval
+/// --file`, `init-script --file`, `route --body-file`, `route --har`, what
+/// an `http` sends, and a check's script, schema or file to compare with.
+fn each_input(action: &mut Action, found: &mut dyn FnMut(&mut String)) {
+    // `openapi.json#/components/schemas/Item`, `@photo.png;type=image/png`:
+    // the path ends where the rest begins.
+    fn up_to(end: char, text: &str, found: &mut dyn FnMut(&mut String)) -> String {
+        let (path, rest) = text.split_at(text.find(end).unwrap_or(text.len()));
+        let mut path = path.to_string();
+        found(&mut path);
+        path + rest
+    }
+    let words = match action {
+        Action::Command(w) | Action::Print(w) | Action::Save { command: w, .. } => w,
+        Action::Optional(inner) => return each_input(inner, found),
+        Action::Expect(e) | Action::If { cond: e, .. } | Action::Handoff(Some(e)) => {
+            match &mut e.subject {
+                crate::expect::Subject::DownloadCompare { expected: f, .. } | crate::expect::Subject::JsFile(f) => {
+                    found(f)
+                }
+                crate::expect::Subject::JsonSchema { file: f, .. } => *f = up_to('#', f, found),
+                _ => {}
             }
             return;
         }
         Action::Http { body_file, multipart, graphql, .. } => {
             if let Some(g) = graphql.as_mut().filter(|g| g.file) {
-                if !g.query.starts_with("${") && Path::new(&g.query).is_relative() {
-                    g.query = dir.join(&g.query).to_string_lossy().into_owned();
-                }
+                found(&mut g.query);
             }
-            if let Some(f) = body_file.as_mut() {
-                if !f.starts_with("${") && Path::new(f.as_str()).is_relative() {
-                    *f = dir.join(f.as_str()).to_string_lossy().into_owned();
-                }
+            if let Some(f) = body_file {
+                found(f);
             }
-            // `name=@file`: the file beside the `.bt`.
-            for (_, v) in multipart.iter_mut() {
+            for (_, v) in multipart {
                 if let Some(f) = v.strip_prefix('@') {
-                    let path = f.split(';').next().unwrap_or(f);
-                    if !path.starts_with("${") && Path::new(path).is_relative() {
-                        *v = format!("@{}{}", dir.join(path).to_string_lossy(), &f[path.len()..]);
-                    }
+                    *v = format!("@{}", up_to(';', f, found));
                 }
             }
             return;
         }
         _ => return,
     };
-    let anchor = |w: &mut String| {
-        if !w.is_empty() && w != "-" && !w.starts_with("${") && Path::new(w.as_str()).is_relative() {
-            *w = dir.join(w.as_str()).to_string_lossy().into_owned();
-        }
-    };
-    let flag_value = |words: &mut [String], flag: &str| {
+    let mut flag_value = |words: &mut [String], flag: &str| {
         let mut i = 1;
         while i + 1 < words.len() {
             if words[i] == flag {
-                anchor(&mut words[i + 1]);
+                found(&mut words[i + 1]);
                 i += 1;
             }
             i += 1;
@@ -1314,7 +1312,7 @@ fn anchor_inputs(action: &mut Action, dir: &Path) {
             while i < words.len() {
                 if words[i] == "--file" {
                     if let Some(v) = words.get_mut(i + 1) {
-                        anchor(v);
+                        found(v);
                     }
                     i += 2;
                 } else if words[i].starts_with("--") {
@@ -1323,14 +1321,14 @@ fn anchor_inputs(action: &mut Action, dir: &Path) {
                     target_open = false;
                     i += 1;
                 } else {
-                    anchor(&mut words[i]);
+                    found(&mut words[i]);
                     i += 1;
                 }
             }
         }
         Some("state") if words.get(1).is_some_and(|w| w == "load") => {
             if let Some(path) = words.get_mut(2) {
-                anchor(path);
+                found(path);
             }
         }
         Some("eval" | "evaluate" | "init-script" | "addinitscript") => flag_value(words, "--file"),
@@ -1339,6 +1337,52 @@ fn anchor_inputs(action: &mut Action, dir: &Path) {
             flag_value(words, "--har");
         }
         _ => {}
+    }
+}
+
+/// Files that steps read and that aren't there: (`.bt` file, line, path) for
+/// each. A step before may make one, so for `lint` it is a warning.
+pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
+    // What a `state save` writes is there when its `state load` runs.
+    fn saved(steps: &[Step], names: &mut Vec<String>) {
+        for st in steps {
+            match &st.action {
+                Action::Command(w) if w.len() > 2 && w[0] == "state" && w[1] == "save" => names.push(w[2].clone()),
+                a => saved(under(a), names),
+            }
+        }
+    }
+    fn look(steps: &[Step], bt: &Path, names: &[String], out: &mut Vec<(PathBuf, usize, String)>) {
+        for st in steps {
+            each_input(&mut st.action.clone(), &mut |path| {
+                let there = path == "-" || path.contains("${") || Path::new(path.as_str()).exists();
+                if !there && !names.iter().any(|n| Path::new(path.as_str()).ends_with(n)) {
+                    out.push((bt.to_path_buf(), st.line, path.clone()));
+                }
+            });
+            look(under(&st.action), bt, names, out);
+        }
+    }
+    let scenarios = suite.scenarios.iter().map(|sc| (&sc.steps, &suite.file));
+    let hooks = [&suite.before_all, &suite.before_each, &suite.after_each, &suite.after_all];
+    let shared = suite.flows.values().map(|f| (&f.steps, &f.file));
+    let auths = suite.auths.values().map(|a| (&a.steps, &a.file));
+    let all: Vec<_> = hooks.map(|s| (s, &suite.file)).into_iter().chain(scenarios).chain(shared).chain(auths).collect();
+    let mut names = Vec::new();
+    all.iter().for_each(|(steps, _)| saved(steps, &mut names));
+    let mut out = Vec::new();
+    all.iter().for_each(|(steps, bt)| look(steps, bt, &names, &mut out));
+    out
+}
+
+/// The steps indented under this one.
+fn under(action: &Action) -> &[Step] {
+    match action {
+        Action::If { steps, .. }
+        | Action::Exec { steps, .. }
+        | Action::Http { steps, .. }
+        | Action::Retry { steps, .. } => steps,
+        _ => &[],
     }
 }
 
@@ -1794,11 +1838,17 @@ mod tests {
             "scenario \"Files\"\n  upload --selector \"#f\" a.txt --file b.txt /abs/c.txt\n  upload #g d.txt\n  \
                     upload --frame iframe e.txt\n  optional state load s.json\n  eval --file x.js\n  \
                     route **/api --body-file body.json\n  upload --file ${download.path}\n  eval -\n  \
-                    fill --selector a.txt b.txt\n  route **/api/* --har api.har --not-found continue\n";
+                    fill --selector a.txt b.txt\n  route **/api/* --har api.har --not-found continue\n  \
+                    if json schema u.json#/a\n    goto /\n  handoff until js --file r.js\n  \
+                    http POST /up --multipart p=@p.png;type=image/png\n";
         let suite = parse(&dir.join("t.bt"), text).unwrap();
         let at = |p: &str| dir.join(p).to_string_lossy().into_owned();
-        let words: Vec<Vec<String>> = suite.scenarios[0]
-            .steps
+        let (steps, last) = suite.scenarios[0].steps.split_at(suite.scenarios[0].steps.len() - 3);
+        let said = format!("{last:?}").replace("\\\\", "\\");
+        for file in [at("u.json#/a"), at("r.js"), format!("@{};type=image/png", at("p.png"))] {
+            assert!(said.contains(&format!("\"{file}\"")), "{file}: {said}");
+        }
+        let words: Vec<Vec<String>> = steps
             .iter()
             .map(|s| match &s.action {
                 Action::Command(w) => w.clone(),

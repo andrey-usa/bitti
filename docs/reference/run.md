@@ -43,7 +43,7 @@ Runs every test in the files and folders you name, or in the current folder. To 
 |---|---|
 | `--timeout-ms 10000` | For a check. Normally 5 seconds |
 | `--wait-ms 10000` | For a step that looks for its element. Normally 5 seconds |
-| `--scenario-timeout-ms 60000` | For a whole scenario |
+| `--scenario-timeout-ms 60000` | For a whole scenario. The step it is at ends then, whatever it waits for |
 | `--global-timeout-ms 600000` | For the whole run. What hasn't run by then is counted as not run, and the run fails |
 
 ## Watch and look into it

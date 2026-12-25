@@ -20,7 +20,9 @@ Besides [`bitti run`](run.md) there are commands to write, check and repair test
 bitti lint tests
 ```
 
-It finds misspelled steps, missing flows and unknown variables in a moment, without a browser. It ends with 2 when a file has a mistake. An unknown variable is only a warning.
+It finds misspelled steps, missing flows and unknown variables in a moment, without a browser. It also finds the files that your steps need and that aren't there, such as one for `upload`.
+
+It ends with 2 when a test has a mistake. An unknown variable is only a warning, because the run may set it. So is a missing file, because a step before may make it.
 
 ## bitti list
 

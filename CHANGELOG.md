@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format follows
 - A recording begins with a line that says what to do with it.
 - `bitti run --help` names `--allow-only`, and says when `BITTI_BASE_URL`
   counts.
+- `bitti lint` warns of files that steps read and that aren't there: for
+  `upload`, `state load`, an `http` body and others.
+- `expect accessible` looks less often while it fails. On a small page that
+  is 9 times in its 5 seconds, where it was 113 times.
 
 ### Fixed
 
@@ -31,8 +35,17 @@ All notable changes to this project are documented here. The format follows
 - `bitti run tests | head` runs to its end. It crashed when nobody read its
   output any more.
 - A report or a recording gets its folder when there is none. When a report
-  can't be written, the run ends with exit code 2. It ended with 0, and the
-  report was missing.
+  or a trace can't be written, the run says so and ends with exit code 2. It
+  ended with 0, and the file was missing.
+- When the disk is full, `bitti run tests > results.txt` still writes its
+  reports, says what was lost and ends with 2. It crashed.
+- `--scenario-timeout-ms` and `--global-timeout-ms` end the step that is
+  running, whatever it waits for. A `goto` to a server that doesn't answer,
+  a `wait --ms` and a sign-in went on for up to 35 seconds.
+- `state load me.json` finds the file that `state save me.json` wrote. It
+  looked only beside the test, and the file is saved where the run started.
+- `if json schema user.json` and `handoff until js --file ready.js` look for
+  the file beside the test, as all other steps do.
 
 ## [0.8.0] - 2026-12-23
 

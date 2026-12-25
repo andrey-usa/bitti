@@ -544,13 +544,16 @@ fn plain_io(e: &std::io::Error) -> String {
     }
 }
 
+/// How [`write_file`]'s error begins, among a scenario's notes too.
+const LOST: &str = "could not write ";
+
 /// A file someone named (a report, a recorded test), and the folder it goes in.
 fn write_file(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
     path.parent()
         .filter(|d| !d.as_os_str().is_empty())
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(path, text))
-        .map_err(|e| format!("could not write {}: {}", path.display(), plain_io(&e)))
+        .map_err(|e| format!("{LOST}{}: {}", path.display(), plain_io(&e)))
 }
 
 fn load(paths: &[PathBuf]) -> Result<Vec<suite::Suite>, String> {
@@ -741,6 +744,15 @@ fn main() -> ExitCode {
                             );
                         }
                     }
+                }
+                // Files nothing has made yet: warnings too, since a step
+                // before may make them. A shared flow's are named once.
+                let mut missing: Vec<_> = suites.iter().flat_map(suite::missing_files).collect();
+                missing.sort();
+                missing.dedup();
+                warnings += missing.len();
+                for (bt, line, path) in &missing {
+                    println!("warning: {}:{line}: there is no {path} (yet, if a step before makes it)", bt.display());
                 }
                 let n: usize = suites.iter().map(|s| s.scenarios.len()).sum();
                 let w = if warnings > 0 { format!(", {}", counted(warnings, "warning")) } else { String::new() };
@@ -1018,6 +1030,18 @@ fn run(args: Args) -> ExitCode {
     for r in skipped {
         let _ = tx.send(Event::Done(Box::new(r)));
     }
+    // What the output didn't take (a full disk) is said at the end: the
+    // browser is closed and the reports are written all the same. A reader
+    // that has gone (`| head`) misses nothing.
+    let mut unsaid = None;
+    let mut say = |text: &str| {
+        let mut out = std::io::stdout().lock();
+        if let Err(e) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+            if e.kind() != std::io::ErrorKind::BrokenPipe {
+                unsaid.get_or_insert(e);
+            }
+        }
+    };
     std::thread::scope(|scope| {
         for (w, fork) in forks.into_iter().enumerate() {
             let tx = tx.clone();
@@ -1027,7 +1051,6 @@ fn run(args: Args) -> ExitCode {
             scope.spawn(move || worker(w, fork, queue, suites, opts, hooks, alone, retries, stop, tx));
         }
         drop(tx);
-        let mut out = std::io::stdout();
         for ev in rx {
             match ev {
                 Event::Done(r) => {
@@ -1046,8 +1069,7 @@ fn run(args: Args) -> ExitCode {
                             text.push_str(&report::console_line(&r));
                         }
                     }
-                    let _ = out.write_all(text.as_bytes());
-                    let _ = out.flush();
+                    say(&text);
                     results.push(*r);
                 }
                 Event::LaunchFailed(e) => launch_errors.push(e),
@@ -1090,7 +1112,7 @@ fn run(args: Args) -> ExitCode {
         if jsonl {
             eprint!("{text}");
         } else {
-            print!("{text}");
+            say(&text);
         }
     }
     if console {
@@ -1101,20 +1123,21 @@ fn run(args: Args) -> ExitCode {
         if jsonl {
             eprintln!("{line}");
         } else {
-            println!("{line}");
+            say(&format!("{line}\n"));
         }
     }
     if jsonl {
-        print!("{}", report::jsonl_summary(&results, ms));
+        say(&report::jsonl_summary(&results, ms));
     }
     if args.json {
         let saved: serde_json::Map<String, serde_json::Value> =
             results.iter().map(|r| (r.name.clone(), serde_json::json!(r.saved))).collect();
-        println!("{}", serde_json::Value::Object(saved));
+        say(&format!("{}\n", serde_json::Value::Object(saved)));
     }
     Timings::save(&results);
     fix::save(&results);
-    // A report someone asked for and can't have is said, and is no success.
+    // A result, trace or report someone asked for and can't have is said,
+    // and is no success.
     let mut missing = false;
     let mut write = |done: Result<(), String>| {
         if let Err(e) = &done {
@@ -1123,6 +1146,14 @@ fn run(args: Args) -> ExitCode {
         }
         done.is_ok()
     };
+    if let Some(e) = unsaid {
+        write(Err(format!("{LOST}the output: {}", plain_io(&e))));
+    }
+    let lost: Vec<&String> = results.iter().flat_map(|r| &r.notes).filter(|n| n.starts_with(LOST)).collect();
+    if let Some(first) = lost.first() {
+        let more = if lost.len() > 1 { format!(" (and {} more like it)", lost.len() - 1) } else { String::new() };
+        write(Err(format!("{first}{more}")));
+    }
     if let Some(dir) = &args.allure {
         let done = allure::write(&results, &suites, dir).map(|_| ());
         write(done.map_err(|e| format!("could not write Allure results to {}: {}", dir.display(), plain_io(&e))));

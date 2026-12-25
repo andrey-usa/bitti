@@ -59,7 +59,7 @@ FAIL  tests/order.bt:10  An order can be placed  (715 ms)
 |---|---|
 | 0 | Everything passed |
 | 1 | A test failed |
-| 2 | A file has a mistake, an option is wrong, or there was no test to run |
+| 2 | A file has a mistake, an option is wrong, there was no test to run, or a report couldn't be written |
 | 3 | The browser or [your app](config.md#start-your-app) didn't start |
 
 A flaky test counts as passed, unless you add `--fail-on-flaky`.

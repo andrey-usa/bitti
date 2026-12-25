@@ -70,4 +70,4 @@ Variables are filled in within both kinds of quotes.
 
 A file that a step reads is looked for beside the test file. That goes for `use`, `upload`, `for each` and all others, so the tests run the same from any folder.
 
-A file that a step writes, such as `screenshot page.png`, goes to the folder where you started bitti.
+A file that a step writes, such as `screenshot page.png`, goes to the folder where you started bitti. `state load` looks there too, so it finds what `state save` wrote.

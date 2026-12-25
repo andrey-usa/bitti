@@ -270,6 +270,31 @@ fn lint_and_list_need_no_browser() {
     assert!(out.contains(":2: refs (12) change between runs"), "{out}");
 }
 
+/// A file that a step reads and that isn't there is a warning with its line:
+/// a step before may make it. What `state save` writes is known to come.
+#[test]
+fn lint_warns_of_files_that_are_not_there() {
+    let dir = own_dir("missing");
+    std::fs::write(dir.join("here.txt"), "").unwrap();
+    std::fs::write(dir.join("flows.bt"), "flow attach\n  upload --label Photo cat.jpg\n").unwrap();
+    let text = "use flows.bt\n\nscenario \"a\"\n  upload --label Photo here.txt\n  upload --label Photo gone.txt\n  \
+         if text Hi\n    http POST http://localhost/ --json-file order.json\n  http POST http://localhost/ --body-file here.txt\n  \
+         http POST http://localhost/ --multipart photo=@gone.png;type=image/png\n  state save me.json\n  state load me.json\n  \
+         state load you.json\n  upload --label Photo ${file:-x}\n  run attach\n\nscenario \"b\"\n  run attach\n";
+    std::fs::write(dir.join("t.bt"), text).unwrap();
+    let (code, out) = bitti_in(&dir, &["lint", "t.bt"], &[]);
+    assert_eq!(code, 0, "{out}");
+    let found: Vec<&str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("warning: ")?.split_once(": there is no ")?.1.split(" (yet").next())
+        .collect();
+    assert_eq!(found, ["cat.jpg", "gone.txt", "order.json", "gone.png", "you.json"], "{out}");
+    assert!(out.contains("warning: t.bt:5: there is no gone.txt (yet"), "{out}");
+    assert!(out.contains("warning: flows.bt:2: there is no cat.jpg"), "{out}");
+    assert!(out.contains("ok: 1 file, 2 scenarios, 5 warnings"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn an_expect_is_woken_by_the_pages_change() {
     let (Some(_turn), Some(site)) = (chrome(), own_site()) else {
@@ -1107,6 +1132,17 @@ fn accessibility_is_checked_by_axe() {
     assert!(out.contains("1 passed") && out.contains("1 failed"), "{out}");
     assert!(out.contains("to pass axe (wcag2a, wcag2aa, wcag21a, wcag21aa)"), "{out}");
     assert!(out.contains("button-name (critical, 1: button)") && out.contains("image-alt (critical, 1: img)"), "{out}");
+    // While it fails it looks again, a few times and not as fast as it can.
+    std::fs::write(&file, "scenario \"Fails\"\n  goto /a11y\n  expect accessible --timeout-ms 2000\n").unwrap();
+    let trace = dir.join("commands.log");
+    let env = [("NAVIGERA_CDP_TRACE", trace.to_str().unwrap())];
+    let (code, out) = bitti_in(&dir, &["run", "a11y.bt", "--base-url", &site.1], &env);
+    assert_eq!(code, 1, "{out}");
+    let looks = std::fs::read_to_string(&trace)
+        .unwrap()
+        .matches("releaseObjectGroup\",\"params\":{\"objectGroup\":\"nv-axe\"")
+        .count();
+    assert!((2..=10).contains(&looks), "{looks} looks: {out}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -2012,6 +2048,34 @@ fn reports_go_where_they_are_sent_or_the_run_says_so() {
         assert_eq!(code, 2, "{flag}: {out}");
         assert!(out.contains("could not write") && out.contains("t.bt") && out.contains("1 passed"), "{flag}: {out}");
     }
+    // A trace too, wherever the evidence goes.
+    let (code, out) = bitti_in(&dir, &["run", "t.bt", "--trace", "all", "--evidence", "t.bt/ev"], &[]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("could not write t.bt") && out.contains("trace.jsonl"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Results sent to a full disk: the run goes on to its end, writes its
+/// reports, says what was lost and is no success.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_is_said_and_the_reports_are_written() {
+    let dir = own_dir("full");
+    std::fs::write(dir.join("t.bt"), "scenario \"waits\"\n  wait --ms 1\n").unwrap();
+    for reporter in ["console", "jsonl"] {
+        let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_bitti"))
+            .args(["run", "t.bt", "--reporter", reporter, "--junit", "r.xml"])
+            .current_dir(&dir)
+            .stdout(full)
+            .output()
+            .expect("run bitti");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{reporter}: {said}");
+        assert!(said.contains("could not write the output: No space left on device"), "{reporter}: {said}");
+        assert!(!said.contains("panicked"), "{reporter}: {said}");
+        std::fs::remove_file(dir.join("r.xml")).expect("the report is there");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2139,6 +2203,64 @@ fn a_scenario_controls_the_pages_clock() {
         assert_eq!(code, 0, "workers {workers}: {out}");
         assert!(out.contains("2 passed, 0 failed"), "workers {workers}: {out}");
     }
+}
+
+/// The time ends whatever the step waits for: a page that never comes, a
+/// sign-in, a sleep. A sign-in one scenario had no time for is tried again
+/// by the next, not kept as failed.
+#[test]
+fn a_scenarios_time_ends_any_wait() {
+    let Some(_turn) = chrome() else { return };
+    // It takes the connection and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", silent.local_addr().unwrap());
+    let dir = own_dir("time");
+    std::fs::write(
+        dir.join("t.bt"),
+        "auth user\n  goto /login\n\nscenario \"page\"\n  goto /\n\nscenario \"sleep\"\n  eval 1\n  wait --ms 30000\n\n\
+         scenario \"signs in\"\n  as user\n\nscenario \"signs in too\"\n  as user\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("api.bt"), "scenario \"no browser\"\n  wait --ms 30000\n").unwrap();
+    let args =
+        ["run", ".", "--base-url", &base, "--scenario-timeout-ms", "1500", "--workers", "1", "--reporter", "jsonl"];
+    let (code, out) = bitti_in(&dir, &args, &[]);
+    assert_eq!(code, 1, "{out}");
+    let done: Vec<serde_json::Value> = out
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["event"] == "scenario")
+        .collect();
+    assert_eq!(done.len(), 5, "{out}");
+    for r in &done {
+        let (name, ms) = (&r["name"], r["ms"].as_f64().unwrap());
+        let said = r["failure"]["message"].as_str().unwrap_or("");
+        assert!(
+            said.contains("the scenario's 1.5 s (--scenario-timeout-ms 1500) ran out in this step"),
+            "{name}: {said}"
+        );
+        assert!(!said.contains("failed earlier in this run"), "{name}: {said}");
+        // The failure's screenshot is in it. Each took 30 s and more.
+        assert!(ms < 10_000.0, "{name}: {ms} ms, {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What `state save` writes, `state load` finds, wherever the test is.
+#[test]
+fn a_saved_state_is_loaded_from_where_it_was_saved() {
+    let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
+    let dir = own_dir("state");
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    std::fs::write(
+        dir.join("tests/t.bt"),
+        "scenario \"kept\"\n  goto /\n  cookies set who ada\n  state save me.json\n  cookies clear\n  state load me.json\n  \
+         save who = eval document.cookie\n  expect ${who} contains who=ada\n",
+    )
+    .unwrap();
+    let (code, out) = bitti_in(&dir, &["run", "tests", "--base-url", &site.1], &[]);
+    assert_eq!(code, 0, "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `--scenario-timeout-ms`: a scenario's steps stop when its time is up,
