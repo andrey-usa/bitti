@@ -1716,7 +1716,7 @@ mod tests {
 
     #[test]
     fn variables_reach_values_checked_at_parse_time() {
-        // A flow's arguments fill a count and a regex; they're checked when filled in (T-0058).
+        // A flow's arguments fill a count and a regex; they're checked when filled in.
         let text = "flow rows(n, re)\n  expect --selector tr count is ${n}\n  expect title matches ${re}\n  expect request GET /api/* count >= ${n}\nscenario \"x\"\n  run rows 3 ^Shop\n";
         let mut s = parse(Path::new("t.bt"), text).unwrap();
         resolve(std::slice::from_mut(&mut s)).unwrap();

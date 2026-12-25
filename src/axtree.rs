@@ -354,7 +354,7 @@ mod tests {
         // A url copied from the tree is literal, though it looks like /re/.
         assert_eq!(matches(&tpl("- link \"Cart\" url=/cart/"), PAGE), Ok(()));
         assert_eq!(matches(&tpl("- heading /Check.*/ [level=1]"), PAGE), Ok(()));
-        // A regex with spaces is one word (T-0057).
+        // A regex with spaces is one word.
         assert_eq!(matches(&tpl("- button /Place or.er/"), PAGE), Ok(()));
         assert_eq!(matches(&tpl("- button /Place \\w+/"), PAGE), Ok(()));
         assert_eq!(matches(&tpl("- textbox value=/ada@example\\.com/ [ref=1]"), PAGE), Ok(()));
