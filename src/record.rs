@@ -243,17 +243,17 @@ pub fn main(args: &[String]) -> Result<String, String> {
         crate::from_session::render(&history(&url, notes.to_vec(), here), "recorded", &scenario)
     };
     if let Some(path) = out {
-        std::fs::write(path, render(&[], &url)).map_err(|e| format!("{path}: {e}"))?;
+        crate::write_file(path.as_ref(), render(&[], &url))?;
     }
     let (notes, here) = watch(&mut driver, until, |notes, here| match out {
-        Some(path) => std::fs::write(path, render(notes, here)).map_err(|e| format!("{path}: {e}")),
+        Some(path) => crate::write_file(path.as_ref(), render(notes, here)),
         None => Ok(()),
     })?;
     let text = render(&notes, &here);
     driver.session().close();
     match out {
         Some(path) => {
-            std::fs::write(path, &text).map_err(|e| format!("{path}: {e}"))?;
+            crate::write_file(path.as_ref(), &text)?;
             Ok(format!("wrote {path}; check it with `bitti lint {path}`, then run it\n"))
         }
         None => Ok(text),

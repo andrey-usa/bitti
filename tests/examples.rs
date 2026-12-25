@@ -963,9 +963,9 @@ fn over_mcp_an_agent_explores_writes_the_test_and_runs_it() {
 #[test]
 fn a_recording_becomes_a_scenario_that_passes() {
     let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
-    let dir = std::env::temp_dir().join(format!("bt-record-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("order.bt");
+    let dir = own_dir("record");
+    // In a new project there is no `tests` yet.
+    let file = dir.join("tests/order.bt");
     // The page uses itself (`?auto=1`): a field, a checkbox, a select, a link.
     let out = Command::new(env!("CARGO_BIN_EXE_bitti"))
         .args(["record", &format!("{}/form?auto=1", site.1), "--headless", "--for", "3"])
@@ -1989,6 +1989,27 @@ fn a_run_ends_as_it_should_when_nobody_reads_on() {
         let report = std::fs::read_to_string(dir.join("report.xml")).unwrap_or_default();
         assert!(report.contains("tests=\"3000\" failures=\"2999\""), "{reporters}: {report:.300}");
         std::fs::remove_file(dir.join("report.xml")).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each report makes the folder it goes in. One that can't be written is
+/// said, and the run is no success then: a CI step waits for that file.
+#[test]
+fn reports_go_where_they_are_sent_or_the_run_says_so() {
+    let dir = own_dir("reports");
+    std::fs::write(dir.join("t.bt"), "scenario \"waits\"\n  wait --ms 1\n").unwrap();
+    let reports = [("--html", "a/r.html"), ("--junit", "b/r.xml"), ("--cucumber", "c/d/r.json"), ("--allure", "e/f")];
+    let args: Vec<&str> = reports.iter().flat_map(|(flag, path)| [*flag, *path]).collect();
+    let (code, out) = bitti_in(&dir, &[&["run", "t.bt"][..], &args].concat(), &[]);
+    assert_eq!(code, 0, "{out}");
+    for (flag, path) in reports {
+        assert!(dir.join(path).exists(), "{flag}: {out}");
+        // Where a file stands, no folder can be.
+        let blocked = format!("t.bt/{path}");
+        let (code, out) = bitti_in(&dir, &["run", "t.bt", flag, &blocked], &[]);
+        assert_eq!(code, 2, "{flag}: {out}");
+        assert!(out.contains("could not write") && out.contains("t.bt") && out.contains("1 passed"), "{flag}: {out}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

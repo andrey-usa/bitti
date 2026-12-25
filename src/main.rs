@@ -87,6 +87,7 @@ const RUN_OPTIONS: &[(&str, &str)] = &[
     ("--last-failed", "only the scenarios that failed in the last run (also --lf)"),
     ("--max-failures <n>", "start no scenario once n have failed (-x: 1); the rest are reported as not run"),
     ("--forbid-only", "a scenario tagged @only is an error (on by itself under CI); without it, @only runs just those"),
+    ("--allow-only", "run just the scenarios tagged @only, under CI too"),
     ("--workers <n|auto>", "scenarios at once (default auto: half the CPUs, at most 8); also -j <n>"),
     ("--isolation <how>", "context (default): one browser, a browser context per worker; browser: a browser each"),
     ("--retries <n>", "run a failing scenario again, up to n times; one that then passes is flaky"),
@@ -541,6 +542,15 @@ fn plain_io(e: &std::io::Error) -> String {
         Some(at) => text[..at].to_string(),
         None => text,
     }
+}
+
+/// A file someone named (a report, a recorded test), and the folder it goes in.
+fn write_file(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
+    path.parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, text))
+        .map_err(|e| format!("could not write {}: {}", path.display(), plain_io(&e)))
 }
 
 fn load(paths: &[PathBuf]) -> Result<Vec<suite::Suite>, String> {
@@ -1104,38 +1114,37 @@ fn run(args: Args) -> ExitCode {
     }
     Timings::save(&results);
     fix::save(&results);
-    if let Some(dir) = &args.allure {
-        if let Err(e) = allure::write(&results, &suites, dir) {
-            eprintln!("could not write Allure results to {}: {e}", dir.display());
+    // A report someone asked for and can't have is said, and is no success.
+    let mut missing = false;
+    let mut write = |done: Result<(), String>| {
+        if let Err(e) = &done {
+            eprintln!("{e}");
+            missing = true;
         }
+        done.is_ok()
+    };
+    if let Some(dir) = &args.allure {
+        let done = allure::write(&results, &suites, dir).map(|_| ());
+        write(done.map_err(|e| format!("could not write Allure results to {}: {}", dir.display(), plain_io(&e))));
     }
     if let Some(path) = &args.cucumber {
-        if let Err(e) = std::fs::write(path, gherkin::cucumber(&results, &suites)) {
-            eprintln!("could not write {}: {e}", path.display());
-        }
+        write(write_file(path, gherkin::cucumber(&results, &suites)));
     }
     if let Some(path) = &args.junit {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(path, report::junit(&results, ms)) {
-            eprintln!("could not write {}: {e}", path.display());
-        }
+        write(write_file(path, report::junit(&results, ms)));
     }
     if let Some(path) = &args.html {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let _ = std::fs::create_dir_all(dir);
-        }
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        match std::fs::write(path, report::html(&results, ms, dir)) {
-            Ok(()) => eprintln!("report {}", path.display()),
-            Err(e) => eprintln!("could not write {}: {e}", path.display()),
+        if write(write_file(path, report::html(&results, ms, dir))) {
+            eprintln!("report {}", path.display());
         }
     }
     let failed = results.iter().any(|r| !r.passed()) || (args.fail_on_flaky && results.iter().any(|r| r.flaky()));
     // Scenarios a `--max-failures` stop left out fail the run with the failures.
     if failed || left > 0 {
         ExitCode::from(1)
+    } else if missing {
+        ExitCode::from(2)
     } else {
         ExitCode::SUCCESS
     }

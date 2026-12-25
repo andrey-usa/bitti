@@ -418,7 +418,7 @@ pub fn main(args: &[String]) -> Result<String, String> {
     let text = render(&history(session)?, session, &scenario);
     match flag("--out") {
         Some(path) => {
-            std::fs::write(path, &text).map_err(|e| format!("{path}: {e}"))?;
+            crate::write_file(path.as_ref(), &text)?;
             Ok(format!("wrote {path}; check it with `bitti lint {path}`, then run it\n"))
         }
         None => Ok(text),

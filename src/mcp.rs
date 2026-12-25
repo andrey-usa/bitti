@@ -182,9 +182,9 @@ fn call(browser: &mut Server, name: &str, a: &Value) -> Value {
                 return text_result(why, true);
             }
             match s("out") {
-                Some(path) => match std::fs::write(path, &bt) {
+                Some(path) => match crate::write_file(path.as_ref(), &bt) {
                     Ok(()) => text_result(format!("wrote {path}:\n\n{bt}"), false),
-                    Err(e) => text_result(format!("{path}: {e}"), true),
+                    Err(e) => text_result(e, true),
                 },
                 None => text_result(bt, false),
             }

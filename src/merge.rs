@@ -191,18 +191,12 @@ pub fn main(words: &[String]) -> Result<(String, u8), String> {
     }
     out.push_str(&report::summary(&results, ms));
     out.push('\n');
-    let write = |path: &Path, body: String| -> Result<(), String> {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(path, body).map_err(|e| format!("could not write {}: {e}", path.display()))
-    };
     if let Some(p) = &o.junit {
-        write(p, report::junit(&results, ms))?;
+        crate::write_file(p, report::junit(&results, ms))?;
     }
     if let Some(p) = &o.html {
         let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        write(p, report::html(&results, ms, dir))?;
+        crate::write_file(p, report::html(&results, ms, dir))?;
         out.push_str(&format!("report {}\n", p.display()));
     }
     let failed = results.iter().any(|r| !r.passed()) || (o.fail_on_flaky && results.iter().any(|r| r.flaky()));
