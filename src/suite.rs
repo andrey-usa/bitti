@@ -984,6 +984,18 @@ pub fn parse(file: &Path, text: &str) -> Result<Suite, ParseError> {
     Ok(suite)
 }
 
+/// A file that names no site goes where the run's others do, when they all
+/// name the same one. When they don't, it has to say.
+pub fn share_base(suites: &mut [Suite]) {
+    let mut named = suites.iter().filter_map(|s| s.base.clone());
+    let Some(one) = named.next() else { return };
+    if named.all(|b| b.trim_end_matches('/') == one.trim_end_matches('/')) {
+        for s in suites.iter_mut().filter(|s| s.base.is_none()) {
+            s.base = Some(one.clone());
+        }
+    }
+}
+
 /// `use` files merged in: their flows and `set`s, then this file's own on
 /// top. Checks that every `run` names a flow with the right arguments.
 pub fn resolve(suites: &mut [Suite]) -> Result<(), ParseError> {
@@ -1606,6 +1618,22 @@ pub fn discover(paths: &[PathBuf]) -> std::io::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_a_base_goes_where_the_others_do() {
+        let bases = |given: &[Option<&str>]| {
+            let mut suites: Vec<Suite> =
+                given.iter().map(|b| Suite { base: b.map(String::from), ..Suite::default() }).collect();
+            share_base(&mut suites);
+            suites.into_iter().map(|s| s.base).collect::<Vec<_>>()
+        };
+        let shop = Some("http://shop".to_string());
+        assert_eq!(bases(&[None, Some("http://shop"), None]), vec![shop.clone(); 3]);
+        // The same site with a slash at its end, and two sites: nobody guesses.
+        assert_eq!(bases(&[Some("http://shop"), None, Some("http://shop/")])[1], shop);
+        assert_eq!(bases(&[Some("http://shop"), None, Some("http://blog")])[1], None);
+        assert_eq!(bases(&[None, None]), vec![None, None]);
+    }
 
     #[test]
     fn words_split_like_a_shell_without_expansion() {

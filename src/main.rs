@@ -71,7 +71,7 @@ wrong, 3 the browser or the app server didn't start
 
 /// `run`'s options, for `bitti run --help`.
 const RUN_OPTIONS: &[(&str, &str)] = &[
-    ("--base-url <url>", "where relative URLs (`goto /cart`) point (else `base` in the file, BITTI_BASE_URL)"),
+    ("--base-url <url>", "where relative URLs (`goto /cart`) point (else BITTI_BASE_URL, then `base` in the file)"),
     ("--var <name=value>", "a variable for ${name} (repeatable)"),
     ("--secrets <file>", "NAME=value lines for ${secret:NAME} (the environment comes first); masked in output"),
     ("--grep <text>", "only scenarios whose name contains it"),
@@ -848,13 +848,15 @@ fn run(args: Args) -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    let suites = match load(&args.paths) {
+    let mut suites = match load(&args.paths) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
+    suite::share_base(&mut suites);
+    let suites = suites;
     let mut jobs = match planned(&suites, &args) {
         Ok(j) => j,
         Err(e) => {
@@ -917,10 +919,6 @@ fn run(args: Args) -> ExitCode {
     phase("server up");
     let mut opts = args.opts.clone();
     opts.deadline = opts.global_ms.map(|ms| started + Duration::from_millis(ms));
-    // The first file's `base` serves when the run names none.
-    if opts.base.is_none() {
-        opts.base = suites.iter().find_map(|s| s.base.clone());
-    }
     if jobs.is_empty() && skipped.is_empty() {
         eprintln!("no scenario matches");
         return ExitCode::from(2);

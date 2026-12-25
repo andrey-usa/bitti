@@ -17,18 +17,19 @@ use crate::suite::{interpolate, Action, Scenario, Step, Suite};
 
 /// The state each `auth` block saved this run (or an earlier one within
 /// its TTL), shared by the workers: the first scenario that needs one runs
-/// it, the others wait for it.
+/// it, the others wait for it. By state file: two files may each have an
+/// `auth customer`.
 #[derive(Debug, Default)]
 pub struct AuthCache {
-    slots: Mutex<HashMap<String, AuthSlot>>,
+    slots: Mutex<HashMap<PathBuf, AuthSlot>>,
 }
 
 /// One auth's state file once it is known, or why signing in failed.
 type AuthSlot = Arc<Mutex<Option<Result<PathBuf, String>>>>;
 
 impl AuthCache {
-    fn slot(&self, name: &str) -> AuthSlot {
-        self.slots.lock().map(|mut m| m.entry(name.to_string()).or_default().clone()).unwrap_or_default()
+    fn slot(&self, state: &Path) -> AuthSlot {
+        self.slots.lock().map(|mut m| m.entry(state.to_path_buf()).or_default().clone()).unwrap_or_default()
     }
 }
 
@@ -395,6 +396,9 @@ pub struct Runner {
     /// again for each scenario.
     config: SessionConfig,
     opts: Options,
+    /// Where `goto /cart` starts in the file under way: what the run was
+    /// told, else the file's own `base`.
+    base: Option<String>,
     fresh: bool,
     attempt: u32,
     /// Which of `--repeat`'s runs is under way (0 when not repeated).
@@ -443,6 +447,7 @@ impl Runner {
             driver: None,
             config,
             opts,
+            base: None,
             fresh: true,
             attempt: 1,
             rep: 0,
@@ -486,6 +491,11 @@ impl Runner {
             r.driver = Some(d.fork()?);
         }
         Ok(r)
+    }
+
+    /// The steps that follow are this file's: they start from its site.
+    fn enter(&mut self, suite: &Suite) {
+        self.base = self.opts.base.clone().or_else(|| suite.base.clone());
     }
 
     /// A clean browser context for every scenario but the first one of
@@ -557,6 +567,7 @@ impl Runner {
     ) -> ScenarioResult {
         let started = Instant::now();
         let started_ms = now_ms();
+        self.enter(suite);
         let mut scope = Scope::new(suite, &scenario.name, scenario.vars.clone(), &self.opts, file_vars);
         let mut steps = Vec::new();
         // Only `http`, `exec` and checks of what they answered: no browser,
@@ -803,6 +814,7 @@ impl Runner {
         file_vars: &BTreeMap<String, String>,
     ) -> Result<BTreeMap<String, String>, Box<Failure>> {
         let line = steps.first().map(|s| s.line).unwrap_or(0);
+        self.enter(suite);
         let bare = !crate::suite::needs_browser(suite, steps);
         self.bare = bare;
         self.jar = Default::default();
@@ -1116,7 +1128,7 @@ impl Runner {
             Action::Exec { argv, timeout_ms, dir, steps } => {
                 let argv = scope.words(argv)?;
                 let limit = self.capped(Duration::from_millis(timeout_ms.unwrap_or(60_000)));
-                let (code, out, err) = run_program(&argv, dir, limit, self.opts.base.as_deref())?;
+                let (code, out, err) = run_program(&argv, dir, limit, self.base.as_deref())?;
                 scope.saved.insert("exec.exit".into(), code.to_string());
                 scope.saved.insert("exec.stdout".into(), out.trim_end_matches(['\n', '\r']).to_string());
                 scope.saved.insert("exec.stderr".into(), err.trim_end_matches(['\n', '\r']).to_string());
@@ -1153,7 +1165,7 @@ impl Runner {
             } => {
                 let mut url = scope.word(url)?;
                 if url.starts_with('/') {
-                    let base = self.opts.base.as_deref().ok_or_else(|| {
+                    let base = self.base.as_deref().ok_or_else(|| {
                         format!("{url} is relative: give the run a base URL (`base <url>` in the file or --base-url)")
                     })?;
                     url = format!("{}{url}", base.trim_end_matches('/'));
@@ -1324,16 +1336,20 @@ impl Runner {
     /// its TTL.
     fn login(&mut self, name: &str, suite: &Suite) -> Result<PathBuf, String> {
         let auth = suite.auths.get(name).ok_or_else(|| format!("no auth named {name:?}"))?;
-        let slot = self.opts.auth.slot(name);
+        // Known by where it signs in and how: another site, another user or
+        // changed steps are another sign-in, whatever its name.
+        let label = format!("auth {name}");
+        let scope = Scope::new(suite, &label, BTreeMap::new(), &self.opts, &BTreeMap::new());
+        let mut what = self.base.clone().unwrap_or_default();
+        scope.spell_out(suite, &auth.steps, &mut what, 0);
+        let key = what.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+        let dir = std::path::absolute(".bitti/auth").unwrap_or_else(|_| PathBuf::from(".bitti/auth"));
+        let path = dir.join(format!("{name}-{key:016x}.json"));
+        let slot = self.opts.auth.slot(&path);
         let mut done = slot.lock().map_err(|_| "auth: a worker failed while signing in".to_string())?;
         if let Some(r) = done.as_ref() {
             return r.clone().map_err(|e| format!("auth {name} failed earlier in this run: {e}"));
         }
-        // Keyed by where it signs in: another base URL, another state.
-        let base = self.opts.base.clone().or_else(|| suite.base.clone()).unwrap_or_default();
-        let key = base.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-        let dir = std::path::absolute(".bitti/auth").unwrap_or_else(|_| PathBuf::from(".bitti/auth"));
-        let path = dir.join(format!("{name}-{:08x}.json", key as u32));
         let reusable = auth.ttl_s.is_some_and(|ttl| {
             std::fs::metadata(&path)
                 .and_then(|m| m.modified())
@@ -1363,6 +1379,7 @@ impl Runner {
         } else {
             self.fork().map_err(|e| format!("auth {}: {e:#}", auth.name))?
         };
+        aux.base = self.base.clone();
         let label = format!("auth {}", auth.name);
         let mut scope = Scope::new(suite, &label, BTreeMap::new(), &self.opts, &BTreeMap::new());
         let file = auth.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1492,7 +1509,7 @@ impl Runner {
         let mut words = words.to_vec();
         if matches!(words.first().map(String::as_str), Some("goto" | "open" | "tab-new")) {
             if let Some(url) = words.get(1).filter(|u| u.starts_with('/')) {
-                let base = self.opts.base.as_deref().ok_or_else(|| {
+                let base = self.base.as_deref().ok_or_else(|| {
                     format!("{url} is relative: give the run a base URL (`base <url>` in the file or --base-url)")
                 })?;
                 words[1] = format!("{}{url}", base.trim_end_matches('/'));
@@ -3133,6 +3150,33 @@ impl Scope {
         let raw = scope.file.clone();
         scope.file = raw.keys().map(|k| (k.clone(), fill_set(&scope, &raw, k, 0))).collect();
         scope
+    }
+
+    /// What these steps do, for telling one sign-in from another: every
+    /// line with its variables filled in, those of the flows it runs too. A
+    /// secret stays a name, and so does what is known only as the steps run.
+    fn spell_out(&self, suite: &Suite, steps: &[Step], out: &mut String, depth: usize) {
+        let known = |n: &str| {
+            let name_only = n.starts_with("secret:") || n.starts_with("totp:") || n == "run.id";
+            let value = if name_only { None } else { self.lookup(n) };
+            Some(value.unwrap_or_else(|| format!("${{{n}}}")))
+        };
+        for st in steps {
+            out.push('\n');
+            out.push_str(&interpolate(&st.text, &known).unwrap_or_else(|_| st.text.clone()));
+            match &st.action {
+                Action::If { steps, .. }
+                | Action::Retry { steps, .. }
+                | Action::Exec { steps, .. }
+                | Action::Http { steps, .. } => self.spell_out(suite, steps, out, depth),
+                Action::Run { flow, .. } if depth < 16 => {
+                    if let Some(f) = suite.flows.get(flow) {
+                        self.spell_out(suite, &f.steps, out, depth + 1);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A flow's arguments, then what was saved, the data row, the file's

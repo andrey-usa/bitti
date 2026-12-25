@@ -1433,6 +1433,64 @@ fn auth_runs_once_and_hooks_wrap_the_file() {
     assert!(out.contains("ok: 1 file, 5 scenarios") && !out.contains("warning"), "{out}");
 }
 
+/// Two files, two sites, and an `auth customer` in each: a run that names
+/// no site takes every file to its own, signed in its own way, also when
+/// one worker goes from the one to the other.
+#[test]
+fn each_file_keeps_to_its_own_site_and_sign_in() {
+    let (Some(_turn), Some(ada), Some(bob)) = (chrome(), own_site(), own_site()) else { return };
+    let dir = own_dir("sites");
+    let py = if cfg!(windows) { "PY=python" } else { "PY=python3" };
+    for (who, site) in [("ada", &ada), ("bob", &bob)] {
+        let text = format!(
+            r#"base {}
+
+auth customer ttl 1h
+  goto /note?x={who}-signs-in
+  cookies set who {who}
+
+before all
+  http GET /note?x={who}-before
+
+scenario "{who}"
+  as customer
+  goto /note?x={who}-page
+  expect cookie who is {who}
+  exec ${{PY}} -c "import os; print(os.environ['BITTI_BASE_URL'])"
+  expect stdout is {}
+"#,
+            site.1, site.1
+        );
+        std::fs::write(dir.join(format!("{who}.bt")), text).unwrap();
+    }
+    // No hook comes before this one's scenario, which runs after bob's.
+    std::fs::write(dir.join("plain.bt"), format!("base {}\n\nscenario \"plain\"\n  goto /note?x=plain\n", ada.1))
+        .unwrap();
+    let run = |args: &[&str], env: &[(&str, &str)]| {
+        bitti_in(&dir, &[&["run", ".", "--workers", "1", "--var", py][..], args].concat(), env)
+    };
+    let (code, out) = run(&[], &[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(fetch(&ada, "/notes"), "ada-before,ada-signs-in,ada-page,plain", "{out}");
+    assert_eq!(fetch(&bob, "/notes"), "bob-before,bob-signs-in,bob-page", "{out}");
+    // Within the hour the sign-in is kept, until its steps change.
+    let (code, out) = run(&["--grep", "ada"], &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(fetch(&ada, "/notes").ends_with("plain,ada-before,ada-page"), "{}", fetch(&ada, "/notes"));
+    let text = std::fs::read_to_string(dir.join("ada.bt")).unwrap();
+    std::fs::write(dir.join("ada.bt"), text.replace("set who ada", "set who eve").replace("who is ada", "who is eve"))
+        .unwrap();
+    let (code, out) = run(&["--grep", "ada"], &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(fetch(&ada, "/notes").ends_with("ada-before,ada-signs-in,ada-page"), "{}", fetch(&ada, "/notes"));
+    // A site for the run is every file's, BITTI_BASE_URL or --base-url.
+    let (_, out) = run(&["--grep", "ada"], &[("BITTI_BASE_URL", &bob.1)]);
+    assert!(fetch(&bob, "/notes").ends_with("ada-before,ada-signs-in,ada-page"), "{out}");
+    let (_, out) = run(&["--grep", "bob", "--base-url", &ada.1], &[("BITTI_BASE_URL", &bob.1)]);
+    assert!(fetch(&ada, "/notes").ends_with("bob-before,bob-signs-in,bob-page"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn handoff_waits_only_when_it_must() {
     let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
