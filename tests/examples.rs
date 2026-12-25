@@ -1233,6 +1233,25 @@ fn a_trace_records_each_step_and_reads_back() {
     assert!(all.contains("console error: boom-trace"), "{all}");
     assert!(all.contains("net #") && all.contains("/api/n"), "{all}");
     assert!(all.contains("/login, title \"t\""), "{all}");
+    // With no directory it is the latest run's, and a number alone is a line in it.
+    let runs = dir.join(".bitti/runs");
+    std::fs::create_dir_all(&runs).unwrap();
+    for (name, text) in [
+        ("100", "{\"scenario\":\"An older run\"}\n".to_string()),
+        ("200", std::fs::read_to_string(scenario.join("trace.jsonl")).unwrap()),
+    ] {
+        std::fs::create_dir_all(runs.join(name).join("s")).unwrap();
+        std::fs::write(runs.join(name).join("s/trace.jsonl"), text).unwrap();
+    }
+    let latest = |extra: &[&str]| {
+        let out =
+            Command::new(env!("CARGO_BIN_EXE_bitti")).arg("trace").args(extra).current_dir(&dir).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    assert_eq!(latest(&[]), all, "the latest run's");
+    let line = latest(&["5"]);
+    assert!(line.contains("never there") && !line.contains("goto /login"), "{line}");
     let one = Command::new(env!("CARGO_BIN_EXE_bitti")).arg("trace").arg(&scenario).arg("5").output().unwrap();
     let one = String::from_utf8_lossy(&one.stdout).to_string();
     assert!(one.contains("FAIL") && one.contains("the page at the failure (ax.txt)"), "{one}");

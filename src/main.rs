@@ -461,7 +461,7 @@ fn parse_args() -> Result<Args, String> {
         let from_config = config.as_ref().and_then(|c| c.profile.paths.clone()).unwrap_or_default();
         paths.extend(from_config.into_iter().map(PathBuf::from));
     }
-    if paths.is_empty() {
+    if paths.is_empty() && cmd != "trace" {
         paths.push(PathBuf::from("."));
     }
     if opts.electron.is_some() && opts.engine == "lightpanda" {
@@ -681,10 +681,17 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "trace" => {
-            let dir = args.paths.first().cloned().unwrap_or_else(|| PathBuf::from(".bitti/runs"));
-            let only = match args.paths.get(1) {
+            let line = |p: &Path| p.to_str().and_then(|w| w.parse::<usize>().ok());
+            let latest = PathBuf::from(".bitti/runs");
+            let (dir, only) = match args.paths.as_slice() {
+                [] => (latest, None),
+                // `bitti trace 7`: that line, in the latest run.
+                [p] if line(p).is_some() && !p.exists() => (latest, Some(p)),
+                [dir, only @ ..] => (dir.clone(), only.first()),
+            };
+            let only = match only {
                 None => None,
-                Some(p) => match p.to_str().and_then(|w| w.parse::<usize>().ok()) {
+                Some(p) => match line(p) {
                     Some(n) => Some(n),
                     None => {
                         eprintln!("{}: not a line number (bitti trace <dir> <line>)", p.display());
