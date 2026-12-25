@@ -451,7 +451,7 @@ fn timeline_html(out: &mut String, r: &ScenarioResult, report_dir: &Path, embedd
             let _ = write!(out, "<div class=dim>{}</div>", esc(&page_at(url, t["title"].as_str().unwrap_or(""))));
         }
         if let Some(e) = t["error"].as_str() {
-            let _ = write!(out, "<pre class=err>{}</pre>", esc(e));
+            let _ = write!(out, "<pre class=err>{}</pre>", esc(&crate::runner::bt_terms(e)));
         }
         let same = t["same_as"].as_u64();
         if let Some(from) = same {
@@ -640,20 +640,33 @@ pub fn html(results: &[ScenarioResult], ms: f64, report_dir: &Path) -> String {
     out
 }
 
-const CSS: &str = "body{font:14px/1.4 system-ui,sans-serif;margin:16px;color:#1b1b1b;background:#fff}\
-h1{font-size:18px}details{border:1px solid #ccc;border-radius:4px;margin:6px 0;padding:4px 8px}\
-details.fail{border-left:4px solid #c62828}details.flaky{border-left:4px solid #e0a000}details.pass{border-left:4px solid #2e7d32}details.skip{border-left:4px solid #9e9e9e}\
-summary{cursor:pointer}.dim{color:#666}.tag{color:#555;font-size:12px}code,pre{font:12px ui-monospace,monospace}\
-pre{white-space:pre-wrap;background:#f6f6f6;padding:6px}table{border-collapse:collapse;margin:6px 0}\
-td,th{border-bottom:1px solid #eee;padding:2px 8px;text-align:left;vertical-align:top}tr.bad td{background:#fdecea}tr.skip td{background:#fff6e0}\
-.timeline details.step{border:0;border-bottom:1px solid #eee;border-radius:0;margin:0;padding:2px 0}\
-.timeline .ln{display:inline-block;min-width:3em;color:#666}.timeline .ms{display:inline-block;min-width:5em;color:#666}\
-.timeline .bar{display:inline-block;height:6px;background:#4a90d9;vertical-align:middle;margin-left:4px}\
-.timeline details.bad>summary{background:#fdecea}.timeline details.skip>summary{background:#fff6e0}pre.err{color:#b71c1c}\
-.timeline details.step>*:not(summary){margin-left:2em}\
-.failure{margin:6px 0}.note{color:#555}img{max-width:min(100%,640px);border:1px solid #ccc;margin-top:6px}\
-@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#121212}pre{background:#1e1e1e}\
-details{border-color:#444}td,th{border-color:#333}tr.bad td{background:#3a1d1d}tr.skip td{background:#3a321d}.dim,.tag,.note{color:#aaa}}";
+/// The report's look, light and dark. A step's row is a grid, so the times and their bars line up.
+const CSS: &str = ":root{color-scheme:light dark;--page:#fff;--ink:#1d2a21;--dim:#59675d;--line:#dfe5df;--tile:#f4f6f3;\
+--bad:#b3261e;--bad-bg:#fcebe9;--warn:#8a5a00;--warn-bg:#fdf3dc;--ok:#1b7346;--bar:#7dba98}\
+@media (prefers-color-scheme:dark){:root{--page:#0f1712;--ink:#e6ede8;--dim:#a2b0a7;--line:#2b3a31;--tile:#17221b;\
+--bad:#ff9d93;--bad-bg:#3b1f1d;--warn:#e7b65c;--warn-bg:#352c17;--ok:#6ccf95;--bar:#4d8a69}}\
+body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:28px auto;padding:0 20px;color:var(--ink);background:var(--page)}\
+h1{font-size:24px;line-height:1.25;margin:0 0 16px}a{color:var(--ok)}\
+details{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:8px 14px}\
+details.fail{border-left:4px solid var(--bad)}details.flaky{border-left:4px solid var(--warn)}\
+details.pass{border-left:4px solid var(--ok)}details.skip{border-left:4px solid var(--dim)}\
+summary{cursor:pointer}.dim,.tag,.note{color:var(--dim)}.tag{font-size:13px}.failure{margin:8px 0}\
+code,pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}code{overflow-wrap:anywhere}\
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tile);border-radius:6px;padding:10px 12px;margin:8px 0}\
+pre.err{color:var(--bad)}img{max-width:min(100%,720px);border:1px solid var(--line);border-radius:6px;margin-top:8px}\
+table{border-collapse:collapse;margin:8px 0}td,th{border-bottom:1px solid var(--line);padding:4px 12px 4px 8px;text-align:left;vertical-align:top}\
+tr.bad td{background:var(--bad-bg)}tr.skip td{background:var(--warn-bg)}.timeline{margin:12px 0}\
+.timeline details.step{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:0}\
+.step>summary{display:grid;grid-template-columns:7px 30px minmax(0,1fr) auto 68px 120px;gap:0 10px;align-items:center;padding:5px 8px;list-style:none}\
+.step>summary::before{content:'';width:0;border:solid transparent;border-width:4px 0 4px 6px;border-left-color:var(--dim)}\
+.step[open]>summary::before{transform:rotate(90deg)}\
+.step>summary::-webkit-details-marker{display:none}.step>summary:hover{background:var(--tile)}.step>summary>*{grid-row:1}\
+.step .ln{grid-column:2;color:var(--dim)}.step>summary>code{grid-column:3}.step>summary>em{grid-column:4;color:var(--dim)}\
+.step .ms{grid-column:5;color:var(--dim);text-align:right}.step .bar{grid-column:6;height:6px;border-radius:3px;background:var(--bar)}\
+.step.bad>summary{background:var(--bad-bg)}.step.bad .bar{background:var(--bad)}.step.skip>summary{background:var(--warn-bg)}\
+.step>*:not(summary){margin-left:65px}.step>*:last-child:not(summary){margin-bottom:14px}\
+@media (max-width:640px){.step>summary{grid-template-columns:7px 26px minmax(0,1fr) 60px}.step .ms{grid-column:4}.step .bar,.step>summary>em{display:none}\
+.step>*:not(summary){margin-left:0}}";
 
 #[cfg(test)]
 mod tests {
