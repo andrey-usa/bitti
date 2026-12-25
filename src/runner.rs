@@ -1659,7 +1659,8 @@ impl Runner {
                 }
                 return Ok(());
             }
-            if Instant::now() >= deadline {
+            // A page's error stays in the list: another look can't pass.
+            if Instant::now() >= deadline || matches!(e.subject, Subject::Errors) {
                 return Err(describe(e, &value, &actual, limit));
             }
             // The DOM subjects navigera can watch in the page: after the
@@ -2840,8 +2841,9 @@ fn describe(e: &Expect, value: &str, actual: &str, limit: Duration) -> String {
         _ if more > 0 => format!("saw {seen:?} ({more} more characters; a `print` step shows a value whole)"),
         _ => format!("saw {seen:?}"),
     };
-    // An answer that is read once (`http`, `exec`) isn't waited for.
-    if limit.is_zero() {
+    // What is read once isn't waited for: an answer (`http`, `exec`), and the
+    // page's errors, which stay.
+    if limit.is_zero() || matches!(e.subject, Subject::Errors) {
         return format!("expected {not}{what}{want}; {seen}");
     }
     format!("expected {not}{what}{want} within {} ms; {seen}", limit.as_millis())

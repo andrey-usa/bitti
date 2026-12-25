@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `expect no errors` right after `type` and `click` could pass although the
+  click's script had failed. It sees that error now, and fails at once instead
+  of after 5 seconds.
 - In a run of several files, each one goes to its own `base`. The later ones
   went to the site of the first.
 - Two files can each have an `auth` of the same name. The scenarios of the

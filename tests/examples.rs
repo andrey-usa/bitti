@@ -2303,6 +2303,24 @@ fn a_saved_state_is_loaded_from_where_it_was_saved() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `expect no errors` sees an error of the step just before it: Chrome tells
+/// of one some ms late when keys were typed, and the test passed. It fails at
+/// once, since an error doesn't go away.
+#[test]
+fn an_error_right_after_typing_fails_the_test() {
+    let Some(_turn) = chrome() else { return };
+    let dir = own_dir("late-error");
+    let page = "data:text/html,<input aria-label=Name><button onclick=Promise.reject(Error('failed'))>Save</button>";
+    let steps =
+        format!("scenario \"save\"\n  goto \"{page}\"\n  type a --label Name\n  click Save\n  expect no errors\n");
+    std::fs::write(dir.join("t.bt"), steps).unwrap();
+    let started = std::time::Instant::now();
+    let (code, out) = bitti_in(&dir, &["run", "t.bt"], &[]);
+    assert!(code == 1 && out.contains("line 5: expect no errors") && out.contains("Error: failed"), "{out}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}: {out}", started.elapsed());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `--scenario-timeout-ms`: a scenario's steps stop when its time is up,
 /// a step's own `--timeout-ms` included; `@slow` gets three times as long.
 #[test]
