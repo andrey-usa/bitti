@@ -17,8 +17,8 @@ scenario "An order can be placed"
 
 ```console
 $ bitti run tests
-PASS  tests/shop.bt:3  An order can be placed  (103 ms)
-1 passed, 0 failed in 279 ms
+PASS  tests/shop.bt:3  An order can be placed  (532 ms)
+1 passed, 0 failed in 908 ms
 ```
 
 - **Nothing to wait for by hand.** Each step waits for its element, and each check waits for the page.
@@ -55,7 +55,7 @@ Now see what a failure looks like. In the file, write `Order now` in place of `P
 <!-- run: sed -i 's/"Place order"/"Order now"/' tests/shop.bt -->
 ```console
 $ bitti run tests
-FAIL  tests/shop.bt:3  An order can be placed  (5.2 s)
+FAIL  tests/shop.bt:3  An order can be placed  (5.6 s)
       line 7: click --text "Order now"
       click text "Order now": no element with text "Order now" within 5000 ms (the screenshot shows the page; a locator such as --role button --name "…" or --label may find it)
       at https://navigera.dev/practice/, title "Practice shop"
@@ -63,7 +63,7 @@ FAIL  tests/shop.bt:3  An order can be placed  (5.2 s)
         1. button "Place order"   --role button --name "Place order"   0.44
       fix: bitti fix tests/shop.bt:7 --use 1
       screenshot .bitti/runs/1798179954/shop-an-order-can-be-placed/screenshot.png
-0 passed, 1 failed in 5.4 s
+0 passed, 1 failed in 5.9 s
 $ bitti fix tests/shop.bt:7 --use 1
 tests/shop.bt:7
   - click --text "Order now"

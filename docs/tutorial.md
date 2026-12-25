@@ -25,8 +25,8 @@ scenario "A lamp goes into the cart"
 
 ```console
 $ bitti run tests
-PASS  tests/shop.bt:3  A lamp goes into the cart  (125 ms)
-1 passed, 0 failed in 696 ms
+PASS  tests/shop.bt:3  A lamp goes into the cart  (416 ms)
+1 passed, 0 failed in 662 ms
 ```
 
 bitti started Chrome without a window, ran the steps and closed it again. `tests/shop.bt:3` is where the scenario stands: line 3 of the file.
@@ -53,9 +53,9 @@ scenario "An order can be placed"
 
 ```console
 $ bitti run tests
-PASS  tests/shop.bt:3  A lamp goes into the cart  (98 ms)
-PASS  tests/order.bt:3  An order can be placed  (156 ms)
-2 passed, 0 failed in 462 ms
+PASS  tests/shop.bt:3  A lamp goes into the cart  (467 ms)
+PASS  tests/order.bt:3  An order can be placed  (536 ms)
+2 passed, 0 failed in 899 ms
 ```
 
 Each scenario starts in a clean browser, with no cookies and an empty cart. So they can run side by side, and in any order.
@@ -90,8 +90,8 @@ tests/order.bt:9
   - click --text "Place my order"
   + click --role button --name "Place order"
 $ bitti run tests/order.bt
-PASS  tests/order.bt:3  An order can be placed  (148 ms)
-1 passed, 0 failed in 329 ms
+PASS  tests/order.bt:3  An order can be placed  (671 ms)
+1 passed, 0 failed in 893 ms
 ```
 
 Read the change before you keep it. bitti knows what is on the page, and only you know what should be there.
