@@ -1,6 +1,6 @@
 # Steps
 
-Every step you can write, with an example. Steps that use the page are navigera's commands and take the same options, so its [reference](https://navigera.dev/reference/commands.html) has each of them in full.
+Every step you can write, with an example. Steps that use the page are navigera's commands, with the same options. Its [reference](https://navigera.dev/reference/commands.html) has them in full, and a few more that work as steps too.
 
 ## Move around
 

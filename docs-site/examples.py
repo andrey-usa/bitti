@@ -431,8 +431,12 @@ def reference(binary, source):
         listed = re.search(r"const %s: &\[&str\] =\s*&\[(.*?)\];" % const, checks, re.S).group(1)
         for word in re.findall(r'"([\w]+)"', listed):
             there(word, "a check")
+    tools = (DOCS / "agents/mcp.md").read_text(encoding="utf-8")
+    for tool in re.findall(r'"name": "(bitti_\w+)"', (source / "src/mcp.rs").read_text(encoding="utf-8")):
+        if f"`{tool}`" not in tools:
+            problems.append(f"bitti mcp: `{tool}` is not on docs/agents/mcp.md")
     subjects = re.search(r"expect what\? \(([^)]*)\)", checks).group(1)
-    for word in re.findall(r"[a-z]+", subjects.replace("a target", "")):
+    for word in re.findall(r"[a-z]+", subjects.replace("a target", "").replace("${var}", "")):
         there(word, "a check")
     return problems
 

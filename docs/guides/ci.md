@@ -74,5 +74,5 @@ bitti merge shards --junit report.xml --html report.html
 bitti sees that it runs in CI by the variable `CI`, which nearly every service sets:
 
 - A test tagged `@only` is an error, so one that you forgot to untag can't hide the rest.
-- A `pause` step doesn't stop the run, and `handoff` fails at once, because nobody is there.
+- A `pause` step doesn't stop the run, because nobody is there to press Enter. `handoff` needs a screen, and fails at once on a machine without one.
 - `[server]` always starts a new app.

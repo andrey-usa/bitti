@@ -76,7 +76,7 @@ These go under [an `http` step](http.md):
 
 A path starts with `$`: `$.items[0].name`, or `$["odd key"]`.
 
-A `snapshot` works like [a screenshot](../guides/screenshots.md): the first run writes the file and fails, so that you look at it. `--update-snapshots` writes it again.
+A `snapshot` works like [a screenshot](../guides/screenshots.md): the first run writes the file and fails, so that you look at it. `--update-snapshots` writes it again. The file is `<test file>.snapshots/user.json`, beside the test.
 
 ## Cookies, storage and downloads
 
@@ -95,7 +95,7 @@ A `snapshot` works like [a screenshot](../guides/screenshots.md): the first run 
 | `expect no errors` | No JavaScript error, and nothing red in the console |
 | `expect console contains ready` | A message in the console |
 | `expect no console "deprecated"` | No such message |
-| `expect accessible` | [The rules of accessibility](../guides/accessibility.md) |
+| `expect accessible` | [The rules of accessibility](../guides/accessibility.md): the sets `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` |
 | `expect lcp < 2.5s` | [Speed](../guides/speed.md): `lcp`, `fcp`, `ttfb`, `load`, `inp` or `cls` |
 
 ## Programs and variables

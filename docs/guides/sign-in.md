@@ -53,7 +53,7 @@ For more than one user, write a block for each, such as `auth customer` and `aut
 
 ## Keep the sign-in between runs
 
-While you write a test you run it every minute, and signing in takes time. Write `auth customer ttl 30m`, and later runs use the saved sign-in until it's 30 minutes old. `s`, `h` and `d` work too.
+While you write a test you run it every minute, and signing in takes time. Write `auth customer ttl 30m`, and later runs use the saved sign-in until it's 30 minutes old. `s`, `h` and `d` work too. When you change the steps of the block, bitti signs in anew.
 
 ## Sign in without the page
 

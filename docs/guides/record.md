@@ -9,7 +9,7 @@ bitti record http://localhost:8000/form --out tests/order.bt
 A browser opens. Click, fill in and choose as a visitor would, then close it. Your test is in the file:
 
 <!-- run -->
-<!-- run: mkdir tests; bitti record 'http://localhost:8000/form?auto=1' --out tests/order.bt --headless --for 3; sed -i 's/?auto=1//' tests/order.bt -->
+<!-- run: bitti record 'http://localhost:8000/form?auto=1' --out tests/order.bt --headless --for 3; sed -i 's/?auto=1//' tests/order.bt -->
 ```console
 $ cat tests/order.bt
 # Recorded with bitti.

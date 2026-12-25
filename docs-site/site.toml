@@ -217,22 +217,20 @@ reading = false
 
 [[part]]
 title = "Agents"
-about = "what an AI agent gets: the skill, an MCP server, and the docs as markdown."
+about = "let an agent write the tests: the skill, or the MCP server."
 
 [[part.page]]
 path = "agents/overview.md"
 source = "docs/agents/overview.md"
 
 [[part.page]]
-path = "agents/mcp.md"
-source = "docs/agents/mcp.md"
+path = "agents/skill.md"
+source = "docs/agents/skill.md"
 
 [[part.page]]
-title = "Skill"
-path = "agents/skill.md"
-about = "The guide that `bitti skill` gives an agent, as this version prints it."
-source = "skills/bitti/SKILL.md"
-reading = false
+path = "agents/mcp.md"
+about = "For Cursor, VS Code, Claude Desktop and other apps."
+source = "docs/agents/mcp.md"
 
 [[part]]
 title = "Benchmarks"

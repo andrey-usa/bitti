@@ -30,6 +30,8 @@ PASS  tests/speed.bt:3  The practice shop is quick  (113 ms)
 | `ttfb` | When the server's answer starts to arrive |
 | `load` | When everything has loaded |
 
+Chrome keeps no answer that took less than 104 ms, so a limit for `inp` can't be lower than that.
+
 The browser measures these itself. [Web Vitals](https://web.dev/articles/vitals) explains them, with the limits a good page keeps. When a check fails, it names the element behind the number.
 
 ## Test as a slower device

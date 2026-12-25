@@ -83,4 +83,4 @@ A request that isn't in the file fails. `--not-found continue` lets it through t
   expect no request GET */api/ads*
 ```
 
-It can also read the answer: see [requests in the checks](../reference/checks.md#requests).
+It can also read the answer: see [requests in the checks](../reference/checks.md#requests-the-page-made).
