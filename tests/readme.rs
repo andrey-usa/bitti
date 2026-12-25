@@ -1,10 +1,10 @@
-//! The README's first example and its Quick start, run as they are written: the
-//! scenario file of a `bt` block (its first line, `# tests/shop.bt`, names the
-//! file) is written to a scratch folder, and each `$ bitti …` line of the console
-//! block after it runs there, its output (stdout and stderr) compared with the
-//! lines under it. The site is the practice shop of the navigera checkout beside
-//! this one, served at a free port in place of `https://navigera.dev`. Times are
-//! masked: they are the only parts of the output that change from run to run.
+//! The README's example, run as it is written: the scenario file of its `bt`
+//! block (the first line, `# tests/shop.bt`, names the file) is written to a
+//! scratch folder, and each `$ bitti …` line of the console block after it runs
+//! there, its output (stdout and stderr) compared with the lines under it. The
+//! site is the practice shop of the navigera checkout beside this one, served at
+//! a free port in place of `https://navigera.dev`. Times are masked: they are the
+//! only parts of the output that change from run to run.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -99,7 +99,7 @@ fn block<'a>(text: &'a str, kind: &str) -> (&'a str, &'a str) {
 }
 
 #[test]
-fn the_readme_examples_run_as_written() {
+fn the_readme_example_runs_as_written() {
     if !chrome() {
         eprintln!("skipped: no Chrome/Chromium found");
         return;
@@ -109,36 +109,33 @@ fn the_readme_examples_run_as_written() {
         // A Windows checkout has CRLF line ends.
         .replace("\r\n", "\n");
     let app = serve();
-    let quick = readme.find("\n## Quick start\n").expect("README.md has a Quick start");
-    for section in [&readme[..], &readme[quick..]] {
-        let (scenario, rest) = block(section, "bt");
-        let (caption, body) = scenario.split_once('\n').unwrap();
-        let file = caption.strip_prefix("# ").expect("the scenario block's first line names its file");
-        assert!(body.contains(APP), "the scenario's base is {APP}");
-        let dir = scratch();
-        let path = dir.join(file);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, body.replace(APP, &app)).unwrap();
+    let (scenario, rest) = block(&readme, "bt");
+    let (caption, body) = scenario.split_once('\n').unwrap();
+    let file = caption.strip_prefix("# ").expect("the scenario block's first line names its file");
+    assert!(body.contains(APP), "the scenario's base is {APP}");
+    let dir = scratch();
+    let path = dir.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, body.replace(APP, &app)).unwrap();
 
-        let lines: Vec<&str> = block(rest, "console").0.lines().collect();
-        let (mut i, mut ran) = (0, 0);
-        while i < lines.len() {
-            let command = lines[i].strip_prefix("$ ").unwrap_or_else(|| panic!("not a command: {}", lines[i]));
+    let lines: Vec<&str> = block(rest, "console").0.lines().collect();
+    let (mut i, mut ran) = (0, 0);
+    while i < lines.len() {
+        let command = lines[i].strip_prefix("$ ").unwrap_or_else(|| panic!("not a command: {}", lines[i]));
+        i += 1;
+        let start = i;
+        while i < lines.len() && !lines[i].starts_with("$ ") {
             i += 1;
-            let start = i;
-            while i < lines.len() && !lines[i].starts_with("$ ") {
-                i += 1;
-            }
-            let expected: Vec<String> = lines[start..i].iter().map(|l| mask(l)).collect();
-            let mut words = command.split_whitespace();
-            assert_eq!(words.next(), Some("bitti"), "these examples run bitti only: {command}");
-            let out = Command::new(BIN).args(words).current_dir(&dir).stdin(Stdio::null()).output().unwrap();
-            ran += 1;
-            let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-            let got: Vec<String> = text.lines().map(mask).collect();
-            assert_eq!(got, expected, "README.md: `{command}` printed {got:?}, not {expected:?}");
         }
-        assert!(ran >= 1, "the example ran no command");
-        let _ = std::fs::remove_dir_all(&dir);
+        let expected: Vec<String> = lines[start..i].iter().map(|l| mask(l)).collect();
+        let mut words = command.split_whitespace();
+        assert_eq!(words.next(), Some("bitti"), "this example runs bitti only: {command}");
+        let out = Command::new(BIN).args(words).current_dir(&dir).stdin(Stdio::null()).output().unwrap();
+        ran += 1;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        let got: Vec<String> = text.lines().map(mask).collect();
+        assert_eq!(got, expected, "README.md: `{command}` printed {got:?}, not {expected:?}");
     }
+    assert!(ran >= 1, "the example ran no command");
+    let _ = std::fs::remove_dir_all(&dir);
 }

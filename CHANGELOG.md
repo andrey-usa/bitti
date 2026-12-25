@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The docs are written anew: a short page for each task, and a reference
+  that names every option, step and check. Each example is run in CI and has
+  to print what its page says.
+- `bitti trace` without a folder shows the latest run, as its help says, and
+  `bitti trace 7` shows line 7 of it.
+- Suggestions fit the step: a `fill` is offered fields, a `select` lists and
+  a `check` boxes. For a click, a button comes before the field beside it.
+- `print` shows a plain text too, such as `print "got here"`.
+- The HTML report is easy to read in dark mode, and its times line up.
+- A recording begins with a line that says what to do with it.
+- `bitti run --help` names `--allow-only`, and says when `BITTI_BASE_URL`
+  counts.
+
+### Fixed
+
+- In a run of several files, each one goes to its own `base`. The later ones
+  went to the site of the first.
+- Two files can each have an `auth` of the same name. The scenarios of the
+  second one started signed in as the user of the first.
+- `bitti run tests | head` runs to its end. It crashed when nobody read its
+  output any more.
+- A report or a recording gets its folder when there is none. When a report
+  can't be written, the run ends with exit code 2. It ended with 0, and the
+  report was missing.
+
 ## [0.8.0] - 2026-12-23
 
 ### Changed

@@ -1,6 +1,7 @@
-# Data rows, flows from another file, optional steps, page-state checks.
+# The flows `accept-cookies` and `sign-in` are in this file.
 use flows/account.bt
 
+# It runs twice: once for each row under `examples`.
 scenario "Searching for ${term} shows only ${what}" @search
   examples
     | term  | what   |

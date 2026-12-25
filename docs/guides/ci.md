@@ -46,7 +46,7 @@ url = "http://localhost:3000"
 
 ## Any other CI
 
-Install bitti with any of [these commands](../start/install.md), then run it:
+Install bitti with any of [these commands](../install.md), then run it:
 
 ```sh
 pip install bitti

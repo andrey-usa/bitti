@@ -1,59 +1,60 @@
-# Contributing to bitti
+# Contributing
 
-## Building
+Bug reports and pull requests are welcome. For anything larger than a fix, open an issue first, so we can agree on the approach before you write the code.
 
-bitti links navigera as a library, checked out beside it. CI builds
-bitti's `next` against navigera's `next`, and `main` against `master`. A
-release builds against the navigera tag it names:
+## Build and test
 
-```text
-work/
-  navigera/     git clone https://github.com/andrey-usa/navigera (master)
-  bitti/    this repository
+You need Rust, Python 3 and a Chrome or Chromium. bitti uses [navigera](https://github.com/andrey-usa/navigera) as a library, from the folder beside it:
+
+```sh
+git clone https://github.com/andrey-usa/navigera --branch next
+git clone https://github.com/andrey-usa/bitti
+cd bitti
+cargo build
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
 
-```console
-$ cd bitti && cargo build --release
-$ ./target/release/bitti run examples --base-url http://127.0.0.1:<port>
+The tests drive a real browser. Without one they are skipped, except in CI. The test for comparing downloads also needs `pip install compara`, and is skipped without it.
+
+## Try your change by hand
+
+navigera's demo shop is a good place for it:
+
+```sh
+python3 ../navigera/bench/site/server.py --port 8000 &
+target/debug/bitti run examples/bench-site --base-url http://127.0.0.1:8000
 ```
 
-`examples/bench-site` runs against navigera's bench site
-(`python3 ../navigera/bench/site/server.py --port 0`).
+If you change how steps wait or click, run [the 40 scenarios on difficult pages](bench/suite40/README.md) too.
 
-## Tests
+## Change the docs
 
-```console
-$ cargo test --locked
+Every page of [the website](https://andrey-usa.github.io/bitti/) comes from a file in this repository: `docs/`, the README, the changelog. `docs-site/site.toml` says which page is made from what. When you add or change an option, change its page in `docs/reference/` and the skill in `skills/bitti/` too.
+
+```sh
+# Run the examples on a page, and compare what they print
+python3 docs-site/examples.py --binary target/debug/bitti docs/guides/mock.md
+# Check that every command, option, step and check is in the reference
+python3 docs-site/examples.py --binary target/debug/bitti --reference
+# Build the site, and check its links and how it reads
+python3 docs-site/build.py --binary target/debug/bitti --write --mdbook mdbook
 ```
 
-The tests start bitti's own fixture sites and navigera's bench site (Python
-3, from `../navigera`), and drive the Chrome they find: `CHROME_BIN`, or a
-system install. `expect download … compare` needs
-[compara](https://github.com/andrey-usa/compara) on the `PATH` (`pip install
-compara`). CI runs them on Linux, macOS and Windows, then the 40-scenario
-suite of `bench/suite40` three times over, shuffled.
+In a page, write `?` under a command, and `examples.py --write` puts in what the command prints. The start of `examples.py` says what else a page can hold.
 
-## Performance gate
+The docs link to no commercial service, not even as an example. Say what works with any of them.
 
-`bench/gate/perf_gate.py` counts the instructions `bitti lint` takes on two
-generated suites, the large one four times the small, with valgrind's
-cachegrind: a count, where a timer would vary by two or three times on a
-shared runner. The large suite may cost at most 5.5 times the small, and
-each at most 5% more than the last release's binary. `gate.yml` runs it on
-every push to `next` and on pull requests.
+## What runs in CI
 
-## Docs
+| Workflow | When | What it does |
+|---|---|---|
+| `ci.yml` | Every change | Tests on Linux, macOS and Windows, with the 40 scenarios. It also tries the GitHub Action, the container image and Electron apps |
+| `docs.yml` | Every change | Builds the website and checks it |
+| `gate.yml` | Every change | Counts how much work it is to read a big test suite. It may be 5% more than in the last release |
+| `fuzz.yml` | Every night, and when the code changes | Feeds broken input to the parts that read files |
+| `bench.yml` | Every Tuesday | [The benchmark against Playwright Test](bench/todomvc/README.md) |
+| `repeat.yml` | By hand | Runs one test many times, to catch one that fails now and then |
 
-The docs site (https://andrey-usa.github.io/bitti/) is written by
-`docs-site/build.py` from `docs-site/site.toml`, which says which page comes
-from which source: README sections, `docs/`, the skill, CHANGELOG.md and
-the binary's `--help`. Nothing under `docs-site/src` is edited by hand. The
-build stops on a link to a missing file or heading and on a source section
-that is on no page; `--write` also rewrites the README's Documentation
-section and `llms.txt`, which CI's docs job checks:
-
-```console
-$ cargo build --release
-$ python3 docs-site/build.py --write
-$ python3 docs-site/build.py --mdbook mdbook
-```
+CI builds bitti's `next` with navigera's `next`. A release uses the version of navigera that it names.

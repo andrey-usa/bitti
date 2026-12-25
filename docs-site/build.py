@@ -631,8 +631,8 @@ def readme_section(cfg, pages, readme):
     """The README's list of the docs: the parts, each with its `about` line, or without those every page."""
     url = site_url(cfg)
     if all("about" in part for part in cfg["part"]):
-        front = f"{url}{pages[0].path[:-3]}.html"
-        what = [f"All of it is at [{SCHEME.sub('', front).lstrip('/')}]({front}):", ""]
+        front = f"{url}{pages[0].path[:-3]}.html".removesuffix("index.html")
+        what = [f"All of it is at [{SCHEME.sub('', front).strip('/')}]({front}):", ""]
         what += [f"- [{part['title']}]({front}#{part['title'].lower()}): {part['about']}" for part in cfg["part"]]
     else:
         what = [f"All of it is at {url}:", ""] + contents(cfg, pages[1:], url, ".html", False)

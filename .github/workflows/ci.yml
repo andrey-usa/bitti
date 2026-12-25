@@ -87,6 +87,11 @@ jobs:
           print(f"::notice title={sys.argv[2]}::" + msg[:3800].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
           PY
           exit $code
+      # Every example in the docs is run, and has to print what its page says.
+      # The reference has to name every option, step and check.
+      - name: The docs' examples
+        if: runner.os == 'Linux'
+        run: python3 docs-site/examples.py --binary target/debug/bitti --reference docs
       # A screenshot test that fails leaves its directory behind: baselines,
       # the capture that differed and the diff. The numbers in the log don't
       # say what the capture showed.

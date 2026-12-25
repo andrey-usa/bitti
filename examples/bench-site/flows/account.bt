@@ -1,5 +1,3 @@
-# Flows other files `use`.
-
 flow sign-in(email, password)
   goto /login
   fill --label Email ${email}

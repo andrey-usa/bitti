@@ -374,6 +374,8 @@ def lint_steps(file, binary):
     page = file.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="examples-lint-") as tmp:
         for text in [text for kind, text, *_ in parse(page) if kind == "steps"] + list(in_tables(page)):
+            if text.startswith("{{#include "):  # a file of the repository: its own tests run it
+                continue
             count += 1
             first = next((x for x in text.split("\n") if x.strip() and not x.startswith("#")), "")
             word = first.split(" ")[0]
@@ -446,7 +448,7 @@ def main():
     ap.add_argument("--binary", required=True, help="the bitti to run")
     ap.add_argument("--navigera", default=str(ROOT.parent / "navigera"), help="its checkout (default: beside this one)")
     ap.add_argument("--write", action="store_true", help="put what a command prints where the page has `?`")
-    ap.add_argument("--reference", action="store_true", help="check the reference against the program")
+    ap.add_argument("--reference", action="store_true", help="check the reference against the program; with no page named, only that")
     ap.add_argument("--jobs", type=int, default=4, help="pages run at once (default 4)")
     ap.add_argument("pages", nargs="*", help="pages, or folders of them (default: docs)")
     a = ap.parse_args()
@@ -470,10 +472,12 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         results = list(pool.map(lambda page: run_page(page, binary, navigera, a.write), pages))
         blocks = list(pool.map(lambda page: lint_steps(page, binary), pages))
+    commands = checked = 0
     for page, ran, (steps, wrong) in zip(pages, results, blocks):
         count, problems = ran or (0, [])
         problems = problems + wrong
         bad += len(problems)
+        commands, checked = commands + count, checked + steps
         if not count and not steps:
             continue
         what = " and ".join(f"{n} {word}{'s' * (n != 1)}" for n, word in ((count, "command"), (steps, "block")) if n)
@@ -481,6 +485,10 @@ def main():
         print(f"{name}: {what}, " + (f"{len(problems)} not as shown" if problems else "all as shown"))
         for p in problems:
             print("  " + p)
+    # A run that found nothing has checked nothing.
+    if not commands + checked:
+        ap.error("no page there has an example")
+    print(f"{len(pages)} pages: {commands} commands run, {checked} more blocks of steps checked, " + (f"{bad} not as shown" if bad else "all as shown"))
     sys.exit(1 if bad else 0)
 
 

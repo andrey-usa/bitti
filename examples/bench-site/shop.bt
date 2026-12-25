@@ -1,6 +1,4 @@
-# navigera's bench site (navigera/bench/site/server.py): a small shop.
-# bitti run examples/bench-site --base-url http://127.0.0.1:<port>
-
+# These steps come first in every scenario of the file.
 before each
   goto /shop
   click --selector "#cookie-accept"

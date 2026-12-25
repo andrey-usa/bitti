@@ -35,7 +35,7 @@ about = "install it, and test a practice shop."
 [[part.page]]
 title = "Install"
 path = "start/install.md"
-about = "Every way to install bitti, and how to check that it works."
+about = "Every way to install it, and how to check that it works."
 source = [{ file = "README.md", section = "Install" }, "docs/install.md"]
 
 [[part.page]]
@@ -47,10 +47,12 @@ source = { file = "README.md", section = "Quick start" }
 [[part.page]]
 title = "Your first test"
 path = "start/tutorial.md"
+about = "Put a lamp in a cart and order it, step by step."
 source = "docs/tutorial.md"
 
 [[part.page]]
 path = "start/examples.md"
+about = "Whole test files for a small demo shop."
 source = "docs/examples.md"
 
 [[part]]
@@ -59,78 +61,97 @@ about = "one for each task, such as signing in, mocking a server, testing an API
 
 [[part.page]]
 path = "guides/record.md"
+about = "Use your site by hand, and get a test."
 source = "docs/guides/record.md"
 
 [[part.page]]
 path = "guides/fix-a-test.md"
+about = "What went wrong, and a repair in one command."
 source = "docs/guides/fix-a-test.md"
 
 [[part.page]]
 path = "guides/sign-in.md"
+about = "One sign-in for all the scenarios that need it."
 source = "docs/guides/sign-in.md"
 
 [[part.page]]
 path = "guides/share-steps.md"
+about = "Give steps a name, and use them in every test."
 source = "docs/guides/share-steps.md"
 
 [[part.page]]
 path = "guides/data-rows.md"
+about = "One scenario, run for each row of a table."
 source = "docs/guides/data-rows.md"
 
 [[part.page]]
 path = "guides/mock.md"
+about = "An empty list, a slow answer or an error, on demand."
 source = "docs/guides/mock.md"
 
 [[part.page]]
 path = "guides/api-tests.md"
+about = "Requests and checks, with no browser."
 source = "docs/guides/api-tests.md"
 
 [[part.page]]
 path = "guides/outline.md"
+about = "Headings, fields and buttons, compared at once."
 source = "docs/guides/outline.md"
 
 [[part.page]]
 path = "guides/screenshots.md"
+about = "The page beside a picture you approved."
 source = "docs/guides/screenshots.md"
 
 [[part.page]]
 path = "guides/accessibility.md"
+about = "Find what keeps some people out of your site."
 source = "docs/guides/accessibility.md"
 
 [[part.page]]
 path = "guides/speed.md"
+about = "Give a page a time limit, and keep it."
 source = "docs/guides/speed.md"
 
 [[part.page]]
 path = "guides/files.md"
+about = "Look inside a download, and fill a file field."
 source = "docs/guides/files.md"
 
 [[part.page]]
 path = "guides/clock.md"
+about = "Reach the end of a session without the wait."
 source = "docs/guides/clock.md"
 
 [[part.page]]
 path = "guides/programs.md"
+about = "Fill a database, start a job or read a log."
 source = "docs/guides/programs.md"
 
 [[part.page]]
 path = "guides/flaky-tests.md"
+about = "Repeat a test until it shows its problem."
 source = "docs/guides/flaky-tests.md"
 
 [[part.page]]
 path = "guides/gherkin.md"
+about = "`.feature` files, as they are."
 source = "docs/guides/gherkin.md"
 
 [[part.page]]
 path = "guides/electron.md"
+about = "The same tests on a desktop app."
 source = "docs/guides/electron.md"
 
 [[part.page]]
 path = "guides/ci.md"
+about = "GitHub Actions, and any other service."
 source = "docs/guides/ci.md"
 
 [[part.page]]
 path = "guides/container.md"
+about = "The Docker image, and a Kubernetes Job."
 source = "docs/guides/container.md"
 
 [[part]]
@@ -139,18 +160,22 @@ about = "how a run works, how bitti waits, and how to name an element."
 
 [[part.page]]
 path = "concepts/how-it-works.md"
+about = "What happens between `bitti run` and the result."
 source = "docs/concepts/how-it-works.md"
 
 [[part.page]]
 path = "concepts/waiting.md"
+about = "Why you never write a `sleep`."
 source = "docs/concepts/waiting.md"
 
 [[part.page]]
 path = "concepts/naming.md"
+about = "By what it says, as a person would."
 source = "docs/concepts/naming.md"
 
 [[part.page]]
 path = "concepts/browsers.md"
+about = "Chrome, phones and tablets, and Lightpanda."
 source = "docs/concepts/browsers.md"
 
 [[part]]
@@ -159,48 +184,58 @@ about = "the test file, every step and check, every option, the reports and `bit
 
 [[part.page]]
 path = "reference/format.md"
+about = "Every line that a `.bt` file can hold."
 source = "docs/reference/format.md"
 
 [[part.page]]
 path = "reference/steps.md"
+about = "Every step you can write, with an example."
 source = "docs/reference/steps.md"
 
 [[part.page]]
 path = "reference/checks.md"
+about = "Everything that `expect` can look at."
 source = "docs/reference/checks.md"
 
 [[part.page]]
 path = "reference/variables.md"
+about = "Where `${NAME}` gets its value."
 source = "docs/reference/variables.md"
 
 [[part.page]]
 path = "reference/http.md"
+about = "What a request can hold, and how to check the answer."
 source = "docs/reference/http.md"
 
 [[part.page]]
 path = "reference/run.md"
+about = "Which tests run, how, and what is kept."
 source = "docs/reference/run.md"
 
 [[part.page]]
 path = "reference/commands.md"
+about = "To write, check and repair tests."
 source = "docs/reference/commands.md"
 
 [[part.page]]
 path = "reference/reports.md"
+about = "HTML, JUnit, JSON, Cucumber and Allure."
 source = "docs/reference/reports.md"
 
 [[part.page]]
 path = "reference/output.md"
+about = "The lines, the counts and the exit codes."
 source = "docs/reference/output.md"
 
 [[part.page]]
 path = "reference/config.md"
+about = "The options you always use, in one file."
 source = "docs/reference/config.md"
 
 [[part.page]]
 title = "bitti --help"
 path = "reference/help.md"
-about = "Every command and its options, exactly as this version prints them."
+about = "Every option, as this version prints it."
 source = [
   { run = ["--help"] },
   { intro = "## run", run = ["run", "--help"] },
@@ -221,10 +256,12 @@ about = "let an agent write the tests: the skill, or the MCP server."
 
 [[part.page]]
 path = "agents/overview.md"
+about = "How an agent writes a test with bitti."
 source = "docs/agents/overview.md"
 
 [[part.page]]
 path = "agents/skill.md"
+about = "The guide that teaches your agent."
 source = "docs/agents/skill.md"
 
 [[part.page]]
@@ -234,21 +271,23 @@ source = "docs/agents/mcp.md"
 
 [[part]]
 title = "Benchmarks"
-about = "the times and the memory, how they are measured, and where bitti loses."
+about = "time and memory beside Playwright Test, and how steady the tests are."
 
 [[part.page]]
 title = "Results"
 path = "benchmarks/results.md"
+about = "Time and memory beside Playwright Test."
 source = "docs/benchmarks.md"
 
 [[part.page]]
 path = "benchmarks/losses.md"
+about = "What it has that bitti doesn't."
 source = "docs/losses.md"
 
 [[part.page]]
-title = "The 40-scenario suite"
+title = "Difficult pages"
 path = "benchmarks/suite40.md"
-about = "A second suite, with its Playwright Test twin, that CI runs on three systems."
+about = "40 scenarios that run for every change."
 source = "bench/suite40/README.md"
 
 [[part]]
@@ -258,7 +297,7 @@ about = "what changed, how to build and test it, and how to report a security pr
 [[part.page]]
 title = "Changelog"
 path = "project/changelog.md"
-about = "What changed in each release, and what is on the way."
+about = "What changed in each release."
 source = "CHANGELOG.md"
 long = true
 reading = false
@@ -266,11 +305,11 @@ reading = false
 [[part.page]]
 title = "Contributing"
 path = "project/contributing.md"
-about = "How to build bitti beside navigera, and how to run its tests."
+about = "How to build bitti, and test a change."
 source = "CONTRIBUTING.md"
 
 [[part.page]]
 title = "Security"
 path = "project/security.md"
-about = "What bitti protects, and how to report a problem."
+about = "What protects you, and how to report a problem."
 source = "SECURITY.md"

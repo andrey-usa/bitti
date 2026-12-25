@@ -1,50 +1,42 @@
-# Worked examples
+# Examples
 
-The suites in the repository's `examples/bench-site/`, as they are: CI runs
-them against navigera's bench site, a small shop.
+Whole test files, for a small demo shop. They run for every change to bitti, so each of them works as it stands.
 
-```console
-$ python3 ../navigera/bench/site/server.py --port 8000 &
-$ bitti run examples/bench-site --base-url http://127.0.0.1:8000
+To try them, start the shop, which comes with [navigera](https://github.com/andrey-usa/navigera), and run them against it:
+
+```sh
+git clone https://github.com/andrey-usa/navigera
+git clone https://github.com/andrey-usa/bitti
+python3 navigera/bench/site/server.py --port 8000 &
+bitti run bitti/examples/bench-site --base-url http://localhost:8000
 ```
 
-## shop.bt
+## A cart, a search and a coupon
 
-A cart, a search and a coupon field inside a web component.
-
-```text
+```bt
 {{#include ../examples/bench-site/shop.bt}}
 ```
 
-## account.bt
+## Signing in
 
-Signing in, and the orders table behind it.
-
-```text
+```bt
 {{#include ../examples/bench-site/account.bt}}
 ```
 
-## data.bt
+## Rows of data, and shared steps
 
-Data rows, flows from another file, optional steps, page-state checks.
-
-```text
+```bt
 {{#include ../examples/bench-site/data.bt}}
 ```
 
-## flows/account.bt
+The two flows are in `flows/account.bt`, so that every test file can use them:
 
-The flows `data.bt` takes with `use`.
-
-```text
+```bt
 {{#include ../examples/bench-site/flows/account.bt}}
 ```
 
-## A Kubernetes Job
+## More
 
-`examples/kubernetes/job.yaml`: the tests from a ConfigMap, JUnit and
-evidence in `/work/out`, a memory-backed `/dev/shm`.
-
-```yaml
-{{#include ../examples/kubernetes/job.yaml}}
-```
+- [Your first test](tutorial.md) goes step by step.
+- [40 scenarios on difficult pages](../bench/suite40/README.md) show how to handle slow pages, frames, downloads and more.
+- [`job.yaml`](https://github.com/andrey-usa/bitti/blob/next/examples/kubernetes/job.yaml) runs tests in Kubernetes. [The guide on containers](guides/container.md) explains it.

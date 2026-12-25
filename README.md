@@ -1,7 +1,6 @@
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/andrey-usa/bitti/next/docs-site/home/landing/wordmark-dark.svg"><img alt="bitti" src="https://raw.githubusercontent.com/andrey-usa/bitti/next/docs-site/home/landing/wordmark.svg" width="250"></picture></h1>
 
-**Web tests in plain text.** One step on a line, and no code. bitti runs them
-on real Chrome, and shows you what to change when one fails.
+**Web tests in plain text.** One step on a line, and no code. bitti runs them on real Chrome, and shows you what to change when one fails.
 
 ```bt
 # tests/shop.bt
@@ -17,28 +16,16 @@ scenario "An order can be placed"
 
 ```console
 $ bitti run tests
-PASS  tests/shop.bt:3  An order can be placed  (156 ms)
-1 passed, 0 failed in 0.5 s
+PASS  tests/shop.bt:3  An order can be placed  (103 ms)
+1 passed, 0 failed in 279 ms
 ```
 
-- **Nothing to wait for by hand.** Each step waits for its element, and each
-  check waits for the page.
-- **Failures you can act on.** You see the step, a picture of the page and the
-  elements that come closest.
-  [One command](https://andrey-usa.github.io/bitti/guides/fix-a-test.html)
-  puts the right one into your test.
-- **APIs too.** [API tests](https://andrey-usa.github.io/bitti/guides/api-tests.html)
-  are written the same way, and need no browser.
-- **Written for you, if you like.**
-  [Click through your site](https://andrey-usa.github.io/bitti/guides/record.html)
-  and bitti writes the steps, or let your
-  [AI agent](https://andrey-usa.github.io/bitti/agents/overview.html) do it.
-  No model runs while your tests do.
-- **Gherkin as it is.**
-  [`.feature` files](https://andrey-usa.github.io/bitti/guides/gherkin.html)
-  run beside the others.
-- **One native binary.** No Node, no driver, no account, no telemetry. MIT
-  license.
+- **Nothing to wait for by hand.** Each step waits for its element, and each check waits for the page.
+- **Failures you can act on.** You see the step, a picture of the page and the elements that come closest. [One command](https://andrey-usa.github.io/bitti/guides/fix-a-test.html) puts the right one into your test.
+- **APIs too.** [API tests](https://andrey-usa.github.io/bitti/guides/api-tests.html) are written the same way, and need no browser.
+- **Written for you, if you like.** [Click through your site](https://andrey-usa.github.io/bitti/guides/record.html) and bitti writes the steps, or let your [AI agent](https://andrey-usa.github.io/bitti/agents/overview.html) do it. The tests then run without any AI.
+- **Gherkin as it is.** [`.feature` files](https://andrey-usa.github.io/bitti/guides/gherkin.html) run beside the others.
+- **One native binary.** No Node, no driver, no account, no telemetry. MIT license.
 
 [![CI](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml/badge.svg)](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@getbitti/bitti.svg)](https://www.npmjs.com/package/@getbitti/bitti)
@@ -56,34 +43,23 @@ Every channel brings the same finished program:
 | Scoop | `scoop bucket add andrey-usa https://github.com/andrey-usa/scoop-bucket` then `scoop install bitti` |
 | By hand | Download the archive for your system from the [latest release](https://github.com/andrey-usa/bitti/releases/latest) |
 
-bitti uses the Chrome on your computer. On a machine without one,
-`bitti navigera install-browser` downloads it.
+bitti uses the Chrome on your computer. On a machine without one, `bitti navigera install-browser` downloads it.
 
 ## Quick start
 
-Save this as `tests/shop.bt`. It tests a practice shop that is online for this:
+Save the test above as `tests/shop.bt` and run it:
 
-```bt
-# tests/shop.bt
-base https://navigera.dev
-
-scenario "A lamp goes into the cart"
-  goto /practice/
-  click --text "Add to cart: Desk lamp"
-  expect text "In your cart: 1 item"
+```sh
+bitti run tests
 ```
 
-Run the folder:
+It tests a [practice shop](https://navigera.dev/practice/) that is online for this. To test your own site, put its address after `base`.
 
-```console
-$ bitti run tests
-PASS  tests/shop.bt:3  A lamp goes into the cart  (125 ms)
-1 passed, 0 failed in 696 ms
+[Your first test](https://andrey-usa.github.io/bitti/start/tutorial.html) goes on from here: a form, a failure, and how bitti repairs it. Or use your site by hand while bitti writes the steps:
+
+```sh
+bitti record http://localhost:3000 --out tests/order.bt
 ```
-
-To test your own site, put its address after `base`.
-[Your first test](https://andrey-usa.github.io/bitti/start/tutorial.html) goes
-on from here: a form, a failure, and how bitti repairs it.
 
 ## For AI agents
 
@@ -92,56 +68,38 @@ on from here: a form, a failure, and how bitti repairs it.
 | Runs shell commands: Claude Code, Codex, Gemini CLI and others | [The skill](https://andrey-usa.github.io/bitti/agents/skill.html): `bitti skill` prints it |
 | Takes its tools over MCP: Cursor, VS Code, Claude Desktop and others | [The MCP server](https://andrey-usa.github.io/bitti/agents/mcp.html): `bitti mcp` |
 
-The agent tries the steps in a browser, bitti writes them down as a test, and
-the test then runs without the agent. An agent can read these docs as markdown:
-[llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every page.
+The agent tries the steps in a browser, bitti writes them down as a test, and the test then runs without the agent. An agent can read these docs as markdown: [llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every page.
 
 ## Benchmarks
 
-Playwright's own TodoMVC suite (`demo-todo-app.spec.ts`, 24 tests) and its one-to-one bitti port, on the same local app and the same browser binary, headless, every run passing all 24 tests, on GitHub's `ubuntu-24.04` (AMD EPYC 7763 64-Core Processor, 4 cores, 15 GB), [bench run 45478008828](https://github.com/andrey-usa/bitti/actions/runs/45478008828), 2026-11-24, on Chrome for Testing 159.0.8154.6:
+The same 24 tests for a to-do list app in both tools, on the same machine and in the same Chrome ([run 51114108724](https://github.com/andrey-usa/bitti/actions/runs/51114108724), 2026-12-22):
 
-| tool | workers | time, median (range) | CPU | runner memory | browser memory |
-|---|---|---|---|---|---|
-| **each tool's default workers** | | | | | |
-| bitti 0.4.0 | 2 | **5.47 s** (5.41-5.53) | 13.0 s | 15 MiB | 1,020 MiB |
-| Playwright Test 1.65.1, Node 24.22.3 | 2 | 10.85 s (10.81-10.90) | 27.1 s | 759 MiB | 2,098 MiB |
-| Playwright Test 1.65.1, Bun 1.4.5 | 2 | 10.23 s (10.19-10.37) | 25.6 s | 368 MiB | 2,095 MiB |
-| **one worker each** | | | | | |
-| bitti 0.4.0 | 1 | **6.86 s** (6.79-6.88) | 11.5 s | 14 MiB | 721 MiB |
-| Playwright Test 1.65.1, Node 24.22.3 | 1 | 12.51 s (12.35-14.52) | 23.3 s | 471 MiB | 1,060 MiB |
-| Playwright Test 1.65.1, Bun 1.4.5 | 1 | 11.92 s (11.91-11.95) | 22.2 s | 251 MiB | 1,065 MiB |
+| Tool | Time | Processor time | Memory: runner | Memory: browser |
+|---|---:|---:|---:|---:|
+| bitti 0.7.0 | 3.74 s | 8.5 s | 13 MB | 395 MB |
+| Playwright Test 1.66.1 (Bun) | 6.93 s | 17.4 s | 251 MB | 550 MB |
+| Playwright Test 1.66.1 (Node) | 7.08 s | 17.9 s | 470 MB | 552 MB |
 
-Time is the whole command, the median of 5 runs taken in turns; CPU is user and system time of every process. Runner memory is bitti's own process, or Playwright's node or bun processes; browser memory is every browser process; each is its peak RSS, median of the runs.
-
-Playwright did better than bitti by more than 2% on no measure in this run.
-
-chrome-headless-shell, PSS, every run and the method: [Benchmarks](https://andrey-usa.github.io/bitti/benchmarks/results.html).
+[All results, and how they are measured](https://andrey-usa.github.io/bitti/benchmarks/results.html) · [Where Playwright does better](https://andrey-usa.github.io/bitti/benchmarks/losses.html)
 
 ## Documentation
 
 <!-- Written by docs-site/build.py from docs-site/site.toml: edit that, then run it with --write. -->
 
-The docs site, https://andrey-usa.github.io/bitti/, has the same parts for every tool:
+All of it is at [andrey-usa.github.io/bitti](https://andrey-usa.github.io/bitti/):
 
-- **Start:** [Install](https://andrey-usa.github.io/bitti/start/install.html) · [Quick start](https://andrey-usa.github.io/bitti/start/quick-start.html) · [Worked examples](https://andrey-usa.github.io/bitti/start/tutorial.html)
-- **Guides:** [Test an API without a browser](https://andrey-usa.github.io/bitti/guides/api-tests.html) · [Run Gherkin feature files](https://andrey-usa.github.io/bitti/guides/gherkin.html) · [Run bitti in GitHub Actions or a container](https://andrey-usa.github.io/bitti/guides/ci.html)
-- **Concepts:** [Flows, sign-ins and hooks](https://andrey-usa.github.io/bitti/concepts/flows.html)
-- **Reference:** [The .bt format](https://andrey-usa.github.io/bitti/reference/format.html) · [Checks: expect](https://andrey-usa.github.io/bitti/reference/checks.html) · [Checks: soft, ax and screenshots](https://andrey-usa.github.io/bitti/reference/checks-soft.html) · [Running](https://andrey-usa.github.io/bitti/reference/running.html) · [Reports and evidence](https://andrey-usa.github.io/bitti/reference/reports.html) · [Failures and fixes](https://andrey-usa.github.io/bitti/reference/failures.html) · [Config: bitti.toml](https://andrey-usa.github.io/bitti/reference/config.html) · [bitti --help](https://andrey-usa.github.io/bitti/reference/help.html)
-- **Agents:** [For AI agents](https://andrey-usa.github.io/bitti/agents/overview.html) · [Skill](https://andrey-usa.github.io/bitti/agents/skill.html)
-- **Benchmarks:** [Results](https://andrey-usa.github.io/bitti/benchmarks/results.html) · [Where bitti is not ahead](https://andrey-usa.github.io/bitti/benchmarks/losses.html) · [The 40-scenario suite](https://andrey-usa.github.io/bitti/benchmarks/suite40.html)
-- **Project:** [Changelog](https://andrey-usa.github.io/bitti/project/changelog.html) · [Contributing](https://andrey-usa.github.io/bitti/project/contributing.html) · [Security](https://andrey-usa.github.io/bitti/project/security.html)
-
-For agents: [llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every page as markdown, and [llms-full.txt](https://andrey-usa.github.io/bitti/llms-full.txt) is the whole site in one file.
+- [Start](https://andrey-usa.github.io/bitti/#start): install it, and test a practice shop.
+- [Guides](https://andrey-usa.github.io/bitti/#guides): one for each task, such as signing in, mocking a server, testing an API or running in CI.
+- [Concepts](https://andrey-usa.github.io/bitti/#concepts): how a run works, how bitti waits, and how to name an element.
+- [Reference](https://andrey-usa.github.io/bitti/#reference): the test file, every step and check, every option, the reports and `bitti.toml`.
+- [Agents](https://andrey-usa.github.io/bitti/#agents): let an agent write the tests: the skill, or the MCP server.
+- [Benchmarks](https://andrey-usa.github.io/bitti/#benchmarks): time and memory beside Playwright Test, and how steady the tests are.
+- [Project](https://andrey-usa.github.io/bitti/#project): what changed, how to build and test it, and how to report a security problem.
 
 ## Contributing
 
-Bug reports and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/andrey-usa/bitti/blob/next/CONTRIBUTING.md)
-shows how to build bitti beside navigera, and how to run its tests.
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](https://github.com/andrey-usa/bitti/blob/next/CONTRIBUTING.md) shows how to build bitti beside navigera, and how to run its tests.
 
 ## License
 
-MIT: [LICENSE](https://github.com/andrey-usa/bitti/blob/next/LICENSE).
-`expect accessible` runs axe-core (Deque Systems), which navigera carries
-unmodified in its `vendor/axe-core` under the Mozilla Public License 2.0, its
-licenses beside it.
+MIT: [LICENSE](https://github.com/andrey-usa/bitti/blob/next/LICENSE). `expect accessible` runs axe-core (Deque Systems), which navigera carries unmodified in its `vendor/axe-core` under the Mozilla Public License 2.0, its licenses beside it.

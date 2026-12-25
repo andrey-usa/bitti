@@ -2,10 +2,10 @@
 
 bitti reads your test files, starts Chrome, and plays the scenarios in it, several at once.
 
-1. **It reads everything first.** A misspelled step or an unknown variable stops the run here, before a browser starts. `bitti lint` does only this part.
-2. **It starts one browser.** It's hidden, unless you ask for `--headed`. If no scenario needs a page, there is no browser at all.
-3. **It runs the scenarios side by side**, up to half as many as your computer has processors, and at most 8. `--workers` changes that.
-4. **It prints each result** as the scenario ends, and writes the reports you asked for.
+1. bitti reads all the files. A misspelled step or a missing flow stops the run here, before a browser starts. `bitti lint` does only this part, and also warns about variables that nothing sets.
+2. It starts one browser, hidden unless you ask for `--headed`. If no scenario needs a page, there is no browser at all.
+3. It runs several scenarios at once: half as many as your computer has processors, and at most 8. `--workers` changes that.
+4. It prints each result as the scenario ends, and writes the reports you asked for.
 
 ## Every scenario starts clean
 

@@ -2,6 +2,29 @@
 
 Every step you can write, with an example. Steps that use the page are navigera's commands, with the same options. Its [reference](https://navigera.dev/reference/commands.html) has them in full, and a few more that work as steps too.
 
+A step is one line, with what it does first:
+
+<!-- run -->
+```bt
+# tests/order.bt
+base https://navigera.dev
+
+scenario "An order can be placed"
+  goto /practice/
+  click --text "Add to cart: Desk lamp"
+  fill --label Name Ada
+  select --label Delivery Express
+  check --label "Wrap it as a gift"
+  click --text "Place order"
+  expect text "Thank you, Ada"
+```
+
+```console
+$ bitti run tests
+PASS  tests/order.bt:3  An order can be placed  (142 ms)
+1 passed, 0 failed in 311 ms
+```
+
 ## Move around
 
 | Step | What it does |

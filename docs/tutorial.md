@@ -86,7 +86,7 @@ You see the step that failed, what bitti looked for, and what the page has that 
 `fix` puts a suggestion into your test. The failure showed you the command:
 
 ```console
-$ bitti fix tests/order.bt:9
+$ bitti fix tests/order.bt:9 --use 1
 tests/order.bt:9
   - click --text "Place my order"
   + click --role button --name "Place order"

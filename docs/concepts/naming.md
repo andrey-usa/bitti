@@ -59,9 +59,9 @@ If a name in your test is wrong, the failure shows the closest ones, and [`bitti
 
 ## What you don't need to care about
 
-- **Frames.** bitti looks inside them too. `--frame` narrows it down to one.
-- **Web components.** Elements in a shadow root are found like all others.
-- **The place on the page.** bitti scrolls to the element first.
+- An element in a frame is found like any other. `--frame` narrows it down to one frame.
+- So is an element inside a web component.
+- When the element is further down the page, bitti scrolls to it first.
 
 > [!NOTE]
 > The numbers in `[ref=12]` are for trying things out by hand. A test can't use them, because they change from run to run.

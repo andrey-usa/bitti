@@ -15,3 +15,10 @@ site-url = "/bitti/"
 git-repository-url = "https://github.com/andrey-usa/bitti"
 no-section-label = true
 additional-css = ["theme/docs.css"]
+
+# Pages that moved: a link to the old address still finds the text.
+[output.html.redirect]
+"/concepts/flows.html" = "../guides/share-steps.html"
+"/reference/checks-soft.html" = "checks.html"
+"/reference/failures.html" = "../guides/fix-a-test.html"
+"/reference/running.html" = "run.html"

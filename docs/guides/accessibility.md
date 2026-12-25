@@ -22,7 +22,7 @@ FAIL  tests/access.bt:3  Everyone can use the gallery  (5.1 s)
 0 passed, 1 failed in 5.4 s
 ```
 
-Each finding says what's wrong, how bad it is, which element has it and how to repair it. The rules are built in. They come from [axe-core](https://github.com/dequelabs/axe-core) and cover WCAG 2.0 and 2.1, levels A and AA.
+Each finding says what's wrong, how bad it is and which element has it. The rules are built in. They come from [axe-core](https://github.com/dequelabs/axe-core) and cover WCAG 2.0 and 2.1, levels A and AA.
 
 > [!IMPORTANT]
 > A program finds only a part of all problems. Use your site with the keyboard and with a screen reader too.
