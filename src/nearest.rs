@@ -113,11 +113,25 @@ fn quote(s: &str) -> String {
 
 /// The named elements of `ax`'s text tree (`- button "Pay" [ref=12]`),
 /// frames included, which the flat JSON list leaves out; as `rank` reads them.
+/// The tree also tells what else the page made clickable: a heading with a
+/// number (`- heading "More" [level=2, ref=11]`), and other text as `- clickable
+/// [ref=13]: Menu`.
 pub fn from_tree(text: &str) -> Vec<Value> {
-    let line = regex::Regex::new(r#"^\s*- ([a-z]+) "((?:[^"\\]|\\.)*)""#).expect("a valid pattern");
+    let named = regex::Regex::new(r#"^\s*- ([a-z]+) "((?:[^"\\]|\\.)*)"(?: \[([^\]]*)\])?"#).expect("a valid pattern");
+    let clickable = regex::Regex::new(r"^\s*- clickable(?: \[[^\]]*\])?: (.+)$").expect("a valid pattern");
     text.lines()
-        .filter_map(|l| line.captures(l))
-        .map(|c| serde_json::json!({"role": &c[1], "name": c[2].replace("\\\"", "\"").replace("\\\\", "\\"), "tree": true}))
+        .filter_map(|l| {
+            if let Some(c) = named.captures(l) {
+                let name = c[2].replace("\\\"", "\"").replace("\\\\", "\\");
+                let mut node = serde_json::json!({"role": &c[1], "name": name, "tree": true});
+                if &c[1] == "heading" && c.get(3).is_some_and(|state| state.as_str().contains("ref=")) {
+                    node["clickable"] = true.into();
+                }
+                return Some(node);
+            }
+            let c = clickable.captures(l)?;
+            Some(serde_json::json!({"role": "clickable", "name": &c[1], "tree": true, "clickable": true}))
+        })
         .collect()
 }
 
@@ -130,9 +144,14 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
     // How often the page has each name: the flat list and the tree
     // (`from_tree`) both have most elements, so each is counted by itself.
     let mut times: std::collections::HashMap<(bool, &str, &str), usize> = std::collections::HashMap::new();
+    // The headings and texts that the page made clickable.
+    let mut clickable = std::collections::HashSet::new();
     for node in ax.as_array().into_iter().flatten() {
         let word = |k: &str| node.get(k).and_then(Value::as_str).unwrap_or("").trim();
         *times.entry((node.get("tree").is_some(), word("role"), word("name"))).or_default() += 1;
+        if node.get("clickable").is_some() {
+            clickable.insert(word("name"));
+        }
     }
     for node in ax.as_array().into_iter().flatten() {
         let role = node.get("role").and_then(Value::as_str).unwrap_or("");
@@ -151,6 +170,9 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
         match &want.role {
             Some(r) if r == role => score += 0.15,
             Some(_) => score -= 0.1,
+            // A click is hardly ever meant for a heading or a text that does
+            // nothing, however close its words are.
+            None if want.clicks && (!named || role == "heading") && !clickable.contains(name) => score -= 0.25,
             // A step that acts: a control before the text that names it.
             None if want.acts && !named || want.clicks && FIELDS.contains(&role) => score -= 0.1,
             None => {}
@@ -219,6 +241,25 @@ mod tests {
         assert_eq!(first(&coupon, &["click", "--text", "Use coupon"])[0], "--role button --name \"Apply coupon\"");
         let field = ["click", "--role", "textbox", "--name", "Use coupon"];
         assert_eq!(first(&coupon, &field)[0], "--role textbox --name \"Coupon code\"");
+        // ... and the button rather than a heading whose words are closer,
+        // unless the page made the heading clickable.
+        let order = serde_json::json!([
+            {"role": "heading", "name": "Your order"}, {"role": "button", "name": "Place order"},
+            {"role": "heading", "name": "More details"}, {"role": "button", "name": "Show dates"},
+            {"role": "StaticText", "name": "Open the menu"}, {"role": "button", "name": "Open many"},
+        ]);
+        assert_eq!(first(&order, &["click", "--text", "Order now"])[0], "--role button --name \"Place order\"");
+        assert_eq!(first(&order, &["click", "--text", "Show details"])[0], "--role button --name \"Show dates\"");
+        assert_eq!(first(&order, &["click", "--text", "Open menus"])[0], "--role button --name \"Open many\"");
+        assert_eq!(first(&order, &["--text", "Order now"])[0], "--role heading --name \"Your order\"");
+        let tree = "- heading \"Your order\" [level=1]\n- heading \"More details\" [level=2, ref=11]\n\
+                    - clickable [ref=13]: Open the menu\n";
+        let mut both = order.as_array().unwrap().clone();
+        both.extend(from_tree(tree));
+        let both = Value::Array(both);
+        assert_eq!(first(&both, &["click", "--text", "Order now"])[0], "--role button --name \"Place order\"");
+        assert_eq!(first(&both, &["click", "--text", "Show details"])[0], "--role heading --name \"More details\"");
+        assert_eq!(first(&both, &["click", "--text", "Open menus"])[0], "--text \"Open the menu\"");
         // An `expect` only reads: the text itself is a fair answer.
         assert_eq!(first(&pay, &["--text", "Place my order"])[0], "--text \"Place order\"");
         // One button, in the list and in the tree: still one.
