@@ -1972,7 +1972,8 @@ fn a_run_ends_as_it_should_when_nobody_reads_on() {
     for reporters in ["console", "console,jsonl"] {
         let run = ["run", "many.bt", "--junit", "report.xml", "--timeout-ms", "0", "--reporter", reporters];
         let mut child = Command::new(env!("CARGO_BIN_EXE_bitti"));
-        child.args(run).current_dir(&dir).stdout(Stdio::null()).stderr(Stdio::null());
+        // On GitHub Actions an `::error` line would come first.
+        child.args(run).current_dir(&dir).env_remove("GITHUB_ACTIONS").stdout(Stdio::null()).stderr(Stdio::null());
         let (mut child, pipe): (Child, Box<dyn std::io::Read>) = if reporters == "console" {
             let mut child = child.stdout(Stdio::piped()).spawn().unwrap();
             let pipe = child.stdout.take().unwrap();
