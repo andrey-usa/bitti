@@ -604,6 +604,9 @@ fn main() -> ExitCode {
     if first.as_deref().is_some_and(|a| a == "--session" || a.starts_with("--session=")) {
         return navigera::cli::main(std::env::args());
     }
+    // Ctrl-C, or a CI job that is stopped, ends the browsers too. Chrome
+    // ends by itself then, Lightpanda doesn't.
+    navigera::owned::end_on_signals();
     // `bitti <command> --help`: that command's own usage and options.
     if let Some(text) = first.as_deref().and_then(help_for) {
         if std::env::args().skip(2).any(|a| a == "--help" || a == "-h") {

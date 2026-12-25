@@ -42,6 +42,8 @@ All notable changes to this project are documented here. The format follows
 - `--scenario-timeout-ms` and `--global-timeout-ms` end the step that is
   running, whatever it waits for. A `goto` to a server that doesn't answer,
   a `wait --ms` and a sign-in went on for up to 35 seconds.
+- Ctrl-C, or a CI job that is stopped, ends Lightpanda too. One was left
+  running for each worker.
 - `state load me.json` finds the file that `state save me.json` wrote. It
   looked only beside the test, and the file is saved where the run started.
 - `if json schema user.json` and `handoff until js --file ready.js` look for

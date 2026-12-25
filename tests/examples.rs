@@ -2055,6 +2055,46 @@ fn reports_go_where_they_are_sent_or_the_run_says_so() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Lightpanda doesn't end by itself when bitti is gone. Ctrl-C, or a CI job
+/// that is stopped, ends it too. The stand-in here never answers.
+#[cfg(unix)]
+#[test]
+fn a_run_that_is_stopped_leaves_no_browser() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = own_dir("stopped");
+    let (engine, noted) = (dir.join("engine"), dir.join("pid"));
+    std::fs::write(&engine, format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 60\n", noted.display())).unwrap();
+    std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(dir.join("t.bt"), "scenario \"Stopped\"\n  goto http://127.0.0.1:9/\n").unwrap();
+    let mut run = Command::new(env!("CARGO_BIN_EXE_bitti"))
+        .args(["run", "t.bt", "--engine", "lightpanda"])
+        .current_dir(&dir)
+        .env("LIGHTPANDA_BIN", &engine)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let soon = |done: &dyn Fn() -> bool| {
+        (0..200).any(|_| {
+            done() || {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                false
+            }
+        })
+    };
+    let pid = || std::fs::read_to_string(&noted).unwrap_or_default().trim().to_string();
+    assert!(soon(&|| !pid().is_empty()), "the browser never started");
+    let kill = |signal: &str, pid: &str| {
+        Command::new("kill").args([signal, pid]).stderr(Stdio::null()).status().unwrap().success()
+    };
+    assert!(kill("-TERM", &run.id().to_string()));
+    assert_eq!(run.wait().unwrap().code(), None, "ended by the signal");
+    let ended = soon(&|| !kill("-0", &pid()));
+    kill("-KILL", &pid());
+    assert!(ended, "the browser is still running");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Results sent to a full disk: the run goes on to its end, writes its
 /// reports, says what was lost and is no success.
 #[cfg(target_os = "linux")]
