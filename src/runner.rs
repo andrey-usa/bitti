@@ -1026,8 +1026,10 @@ impl Runner {
                 scope.saved.insert(name.clone(), v);
                 Ok(())
             }
-            Action::Print(command) if crate::suite::print_reads_answer(command) || command[0].contains("${") => {
-                let text = if command[0].contains("${") {
+            Action::Print(command)
+                if crate::suite::print_reads_answer(command) || crate::suite::print_is_text(command) =>
+            {
+                let text = if crate::suite::print_is_text(command) {
                     scope.words(command)?.join(" ")
                 } else {
                     print_answer(&scope.words(command)?, scope)?

@@ -589,6 +589,12 @@ pub fn print_reads_answer(words: &[String]) -> bool {
     matches!(words.first().map(String::as_str), Some("http" | "body" | "json" | "header"))
 }
 
+/// `print "order ${id}"`: a line of text, not a command. Its first word has a
+/// variable or a space in it, and no command's name does.
+pub fn print_is_text(words: &[String]) -> bool {
+    words.first().is_some_and(|w| w.contains("${") || w.contains(char::is_whitespace))
+}
+
 /// Whether these steps need a browser. Everything does except `http` and
 /// `exec` with the checks of their answers, checks of saved values and of
 /// the cookies `http` collected, `save … = json|header`, `print` of an
@@ -616,7 +622,7 @@ pub fn needs_browser(suite: &Suite, steps: &[Step]) -> bool {
         match a {
             Action::Command(w) => !matches!(w.as_slice(), [op, flag, _] if op == "wait" && flag == "--ms"),
             Action::Save { command, .. } => !matches!(command.first().map(String::as_str), Some("json" | "header")),
-            Action::Print(w) => !print_reads_answer(w) && !w.first().is_some_and(|w| w.contains("${")),
+            Action::Print(w) => !print_reads_answer(w) && !print_is_text(w),
             Action::Expect(e) => expect(e),
             Action::If { cond, steps } => expect(cond) || all(steps),
             Action::Exec { steps, .. } | Action::Http { steps, .. } | Action::Retry { steps, .. } => all(steps),
@@ -1152,7 +1158,7 @@ fn check_suite(suite: &Suite, read: &mut std::collections::HashSet<(PathBuf, usi
                 // so `lint` catches it too. A word with a variable in it is
                 // checked with a stand-in value.
                 let words = match action {
-                    Action::Print(w) if print_reads_answer(w) => None,
+                    Action::Print(w) if print_reads_answer(w) || print_is_text(w) => None,
                     Action::Command(w) | Action::Print(w) => Some(w),
                     Action::Save { command, .. }
                         if !matches!(command.first().map(String::as_str), Some("json" | "header")) =>
@@ -1679,6 +1685,18 @@ mod tests {
         let p = parse(Path::new("p.bt"), "scenario \"p\"\n  print get text --testid total\n").unwrap();
         assert!(matches!(&p.scenarios[0].steps[0].action, Action::Print(w) if w[0] == "get" && w[3] == "total"));
         assert!(parse(Path::new("p.bt"), "scenario \"p\"\n  print\n").unwrap_err().to_string().contains("print needs"));
+        // A text: it has a space or a variable in it, and needs no browser.
+        for (line, text) in [
+            ("print \"got here\"", true),
+            ("print ${id}", true),
+            ("print ax", false),
+            ("print get text --testid \"a b\"", false),
+        ] {
+            let p = parse(Path::new("p.bt"), &format!("scenario \"p\"\n  {line}\n")).unwrap();
+            let steps = &p.scenarios[0].steps;
+            assert!(matches!(&steps[0].action, Action::Print(w) if print_is_text(w) == text), "{line}");
+            assert_eq!(needs_browser(&p, steps), !text, "{line}");
+        }
     }
 
     #[test]
