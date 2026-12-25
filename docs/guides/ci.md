@@ -1,6 +1,6 @@
 # Run your tests in CI
 
-In GitHub Actions, one step installs bitti and runs the tests on the machine's Chrome:
+In GitHub Actions, one step installs bitti and runs the tests on the machine's Chrome.
 
 ```yaml
 # .github/workflows/tests.yml

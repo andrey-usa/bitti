@@ -1,6 +1,6 @@
 # Run in a container
 
-The repository has a `Dockerfile` with bitti and a Chromium in it, for x86-64 and Arm. bitti is built together with navigera, so get both:
+The repository has a `Dockerfile` with bitti and a Chromium in it, for x86-64 and Arm. bitti is built together with navigera, so get both.
 
 <!-- not run -->
 ```console

@@ -1,6 +1,6 @@
 # Share steps between tests
 
-Give steps a name with `flow`, and run them by that name wherever you need them. Put the flows in a file of their own, and any test can use them:
+Give steps a name with `flow`, and run them by that name wherever you need them. Put the flows in a file of their own, and any test can use them.
 
 <!-- run -->
 ```bt

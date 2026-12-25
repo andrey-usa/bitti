@@ -1,6 +1,6 @@
 # Find a flaky test
 
-A test that sometimes fails is worse than none, because soon nobody believes it. Run it many times, in a different order each time:
+A test that sometimes fails is worse than none, because soon nobody believes it. Run it many times, in a different order each time.
 
 <!-- run -->
 ```bt

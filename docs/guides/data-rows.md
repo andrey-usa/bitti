@@ -1,6 +1,6 @@
 # Run a scenario for many values
 
-Put the values in a table under `examples`. The scenario runs once for each row:
+Put the values in a table under `examples`. The scenario runs once for each row.
 
 <!-- run -->
 ```bt

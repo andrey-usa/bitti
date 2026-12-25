@@ -1,6 +1,6 @@
 # bitti.toml
 
-Put the options you always use into a file named `bitti.toml`, in the folder where you start bitti:
+Put the options you always use into a file named `bitti.toml`, in the folder where you start bitti.
 
 <!-- run -->
 ```toml
