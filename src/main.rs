@@ -1,6 +1,10 @@
 //! bitti: plain-text web tests on real Chrome, run by one native binary
 //! through navigera. See README.md.
 
+// First: its macros are the ones every module below prints with.
+#[macro_use]
+mod say;
+
 mod allure;
 mod axtree;
 mod config;

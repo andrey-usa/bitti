@@ -1959,6 +1959,40 @@ fn an_api_sign_in_carries_into_the_browser() {
     assert!(!out.contains("(no browser)"), "{out}");
 }
 
+/// `bitti run … | head`: a reader that leaves after the first line doesn't
+/// end the run, which writes its report and has its exit code. The same for
+/// the error output, where the console goes beside JSON lines.
+#[test]
+fn a_run_ends_as_it_should_when_nobody_reads_on() {
+    let dir = own_dir("pipe");
+    // More than a pipe holds, so the run is still printing when it closes.
+    let rows: String = (0..3000).map(|n| format!("    | {n} |\n")).collect();
+    let text = format!("scenario \"n${{n}}\"\n  examples\n    | n |\n{rows}  expect ${{n}} is 7\n");
+    std::fs::write(dir.join("many.bt"), text).unwrap();
+    for reporters in ["console", "console,jsonl"] {
+        let run = ["run", "many.bt", "--junit", "report.xml", "--timeout-ms", "0", "--reporter", reporters];
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bitti"));
+        child.args(run).current_dir(&dir).stdout(Stdio::null()).stderr(Stdio::null());
+        let (mut child, pipe): (Child, Box<dyn std::io::Read>) = if reporters == "console" {
+            let mut child = child.stdout(Stdio::piped()).spawn().unwrap();
+            let pipe = child.stdout.take().unwrap();
+            (child, Box::new(pipe))
+        } else {
+            let mut child = child.stderr(Stdio::piped()).spawn().unwrap();
+            let pipe = child.stderr.take().unwrap();
+            (child, Box::new(pipe))
+        };
+        let mut first = String::new();
+        BufReader::new(pipe).read_line(&mut first).unwrap();
+        assert!(first.starts_with("FAIL  many.bt"), "{first}");
+        assert_eq!(child.wait().unwrap().code(), Some(1), "{reporters}");
+        let report = std::fs::read_to_string(dir.join("report.xml")).unwrap_or_default();
+        assert!(report.contains("tests=\"3000\" failures=\"2999\""), "{reporters}: {report:.300}");
+        std::fs::remove_file(dir.join("report.xml")).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Tag expressions, `@only`, `--grep-invert`, `--max-failures` and
 /// `--last-failed`, on scenarios that need no browser.
 #[test]
