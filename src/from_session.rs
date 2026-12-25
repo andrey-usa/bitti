@@ -291,10 +291,14 @@ pub fn render(history: &[Value], session: &str, scenario: &str) -> String {
         _ => None,
     });
     let base = first.as_deref().and_then(origin).map(String::from);
+    let made = match session {
+        "recorded" => "Recorded with bitti.".to_string(),
+        name => format!("Written by bitti from the navigera session {name}."),
+    };
     let mut out = format!(
-        "# From navigera session {session}: what it did, refs turned into locators.\n\
-         # Read it through: check the locators, keep the expects that matter, add what\n\
-         # the test is for.\n"
+        "# {made}\n\
+         # Read it through, keep the checks that matter, and add an `expect` for what\n\
+         # the test is about.\n"
     );
     let (steps, secrets) = steps(history, base.as_deref(), None);
     if !secrets.is_empty() {
