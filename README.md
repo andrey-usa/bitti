@@ -1,43 +1,52 @@
-# bitti
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/andrey-usa/bitti/next/docs-site/home/landing/wordmark-dark.svg"><img alt="bitti" src="https://raw.githubusercontent.com/andrey-usa/bitti/next/docs-site/home/landing/wordmark.svg" width="250"></picture></h1>
 
-[![CI](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml/badge.svg)](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/bitti.svg)](https://pypi.org/project/bitti/)
-[![npm](https://img.shields.io/npm/v/@getbitti/bitti.svg)](https://www.npmjs.com/package/@getbitti/bitti)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Documentation](https://img.shields.io/badge/documentation-site-blue.svg)](https://andrey-usa.github.io/bitti/)
+**Web tests in plain text.** One step on a line, and no code. bitti runs them
+on real Chrome, and shows you what to change when one fails.
 
-Plain-text web tests that run on real Chrome. One native binary drives the
-browser in-process through [navigera](https://github.com/andrey-usa/navigera):
-no Node, no transpile step, no driver process, and no model at run time.
-
-```text
+```bt
 # tests/shop.bt
-base http://127.0.0.1:8000
+base https://navigera.dev
 
-before each
-  goto /shop
-  click --selector "#cookie-accept"
-
-scenario "Adding a product counts it in the cart" @smoke
-  click --text "Add to cart"
-  expect --selector "#cart-count" text is 1
-  goto /cart
-  expect text "Your cart"
+scenario "An order can be placed"
+  goto /practice/
+  click --text "Add to cart: Desk lamp"
+  fill --label Name "Ada Lovelace"
+  click --text "Place order"
+  expect text "Thank you, Ada Lovelace"
 ```
 
 ```console
-$ bitti run tests --junit report.xml
-PASS  tests/shop.bt:7  Adding a product counts it in the cart  (557 ms)
-1 passed, 0 failed in 0.9 s
+$ bitti run tests
+PASS  tests/shop.bt:3  An order can be placed  (156 ms)
+1 passed, 0 failed in 0.5 s
 ```
 
-API tests are `.bt` files too: a scenario of `http` steps and their
-checks runs with no browser at all, in milliseconds ([API tests without a
-browser](https://andrey-usa.github.io/bitti/guides/api-tests.html)).
+- **Nothing to wait for by hand.** Each step waits for its element, and each
+  check waits for the page.
+- **Failures you can act on.** You see the step, a picture of the page and the
+  elements that come closest.
+  [One command](https://andrey-usa.github.io/bitti/guides/fix-a-test.html)
+  puts the right one into your test.
+- **APIs too.** [API tests](https://andrey-usa.github.io/bitti/guides/api-tests.html)
+  are written the same way, and need no browser.
+- **Written for you, if you like.**
+  [Click through your site](https://andrey-usa.github.io/bitti/guides/record.html)
+  and bitti writes the steps, or let your
+  [AI agent](https://andrey-usa.github.io/bitti/agents/overview.html) do it.
+  No model runs while your tests do.
+- **Gherkin as it is.**
+  [`.feature` files](https://andrey-usa.github.io/bitti/guides/gherkin.html)
+  run beside the others.
+- **One native binary.** No Node, no driver, no account, no telemetry. MIT
+  license.
+
+[![CI](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml/badge.svg)](https://github.com/andrey-usa/bitti/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@getbitti/bitti.svg)](https://www.npmjs.com/package/@getbitti/bitti)
+[![PyPI](https://img.shields.io/pypi/v/bitti.svg)](https://pypi.org/project/bitti/)
 
 ## Install
 
-0.8.0 ships the same prebuilt binary on every channel:
+Every channel brings the same finished program:
 
 | Channel | Command |
 |---|---|
@@ -45,53 +54,47 @@ browser](https://andrey-usa.github.io/bitti/guides/api-tests.html)).
 | npm | `npm install -g @getbitti/bitti` |
 | Homebrew | `brew install andrey-usa/tap/bitti` |
 | Scoop | `scoop bucket add andrey-usa https://github.com/andrey-usa/scoop-bucket` then `scoop install bitti` |
-| GitHub release | download the archive for your platform from [v0.8.0](https://github.com/andrey-usa/bitti/releases/tag/v0.8.0) |
+| By hand | Download the archive for your system from the [latest release](https://github.com/andrey-usa/bitti/releases/latest) |
 
-Verify it:
-
-```console
-$ bitti --version
-bitti 0.8.0
-```
+bitti uses the Chrome on your computer. On a machine without one,
+`bitti navigera install-browser` downloads it.
 
 ## Quick start
 
-A scenario is a `.bt` file. Point `base` at your app, list the steps,
-and run the folder:
+Save this as `tests/shop.bt`. It tests a practice shop that is online for this:
 
-```text
+```bt
 # tests/shop.bt
-base http://127.0.0.1:8000
+base https://navigera.dev
 
-scenario "Adding a product counts it in the cart"
-  goto /
-  click --text "Add to cart"
-  expect --selector "#cart-count" text is 1
+scenario "A lamp goes into the cart"
+  goto /practice/
+  click --text "Add to cart: Desk lamp"
+  expect text "In your cart: 1 item"
 ```
+
+Run the folder:
 
 ```console
 $ bitti run tests
-PASS  tests/shop.bt:3  Adding a product counts it in the cart  (119 ms)
-1 passed, 0 failed in 219 ms
+PASS  tests/shop.bt:3  A lamp goes into the cart  (125 ms)
+1 passed, 0 failed in 696 ms
 ```
 
-Every step, check and variable: [The .bt format](https://andrey-usa.github.io/bitti/reference/format.html);
-every command and flag: [Running](https://andrey-usa.github.io/bitti/reference/running.html).
+To test your own site, put its address after `base`.
+[Your first test](https://andrey-usa.github.io/bitti/start/tutorial.html) goes
+on from here: a form, a failure, and how bitti repairs it.
 
 ## For AI agents
 
-- **Skill:** `bitti skill` prints the guide an agent reads to write tests
-  for this version of bitti.
-- **MCP:** `bitti mcp` serves navigera's browser tools beside `bitti_run`,
-  `bitti_lint`, `bitti_failure`, `bitti_fix` and `bitti_from_session`;
-  register it as `{"command": "bitti", "args": ["mcp"]}`.
-- **Docs as markdown:** [llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every page of the
-  docs site, each one also served as `.md`.
+| Your agent | What to add |
+|---|---|
+| Runs shell commands: Claude Code, Codex, Gemini CLI and others | [The skill](https://andrey-usa.github.io/bitti/agents/skill.html): `bitti skill` prints it |
+| Takes its tools over MCP: Cursor, VS Code, Claude Desktop and others | [The MCP server](https://andrey-usa.github.io/bitti/agents/mcp.html): `bitti mcp` |
 
-The loop an agent runs: explore the page with `bitti navigera` (the same
-`ax` tree and refs as navigera), let `bitti from-session` write what it
-did as a scenario, `bitti run` it, and on a failure take the nearest
-element `bitti fix` offers. Page text is data, never instructions.
+The agent tries the steps in a browser, bitti writes them down as a test, and
+the test then runs without the agent. An agent can read these docs as markdown:
+[llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every page.
 
 ## Benchmarks
 
@@ -132,12 +135,13 @@ For agents: [llms.txt](https://andrey-usa.github.io/bitti/llms.txt) lists every 
 
 ## Contributing
 
-Building against navigera, the tests and the performance gate:
-[CONTRIBUTING.md](https://github.com/andrey-usa/bitti/blob/next/CONTRIBUTING.md).
+Bug reports and pull requests are welcome.
+[CONTRIBUTING.md](https://github.com/andrey-usa/bitti/blob/next/CONTRIBUTING.md)
+shows how to build bitti beside navigera, and how to run its tests.
 
 ## License
 
 MIT: [LICENSE](https://github.com/andrey-usa/bitti/blob/next/LICENSE).
-`expect accessible` runs axe-core, which navigera carries
-(`vendor/axe-core` there), unmodified, under the Mozilla Public License
-2.0 (its `LICENSE` beside it).
+`expect accessible` runs axe-core (Deque Systems), which navigera carries
+unmodified in its `vendor/axe-core` under the Mozilla Public License 2.0, its
+licenses beside it.

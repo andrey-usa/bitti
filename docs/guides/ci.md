@@ -1,36 +1,78 @@
-# Run bitti in GitHub Actions or a container
+# Run your tests in CI
 
-## GitHub Actions
+In GitHub Actions, one step installs bitti and runs the tests on the machine's Chrome:
 
 ```yaml
-- uses: andrey-usa/bitti@next
-  with:
-    paths: tests
-    base-url: http://127.0.0.1:3000
-    args: --workers auto --retries 1 --junit report.xml
+# .github/workflows/tests.yml
+on: [push, pull_request]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: andrey-usa/bitti@next
+        id: bitti
+        with:
+          paths: tests
+          args: --retries 1 --junit report.xml --html report.html --trace on-failure
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: bitti
+          path: |
+            report.html
+            ${{ steps.bitti.outputs.evidence }}
 ```
 
-It runs on the runner's Chrome (Linux, macOS, Windows). `version` picks a
-release (`latest` by default, or a tag). With no release binary for the
-runner, it builds bitti from the action's own commit (`source` asks for
-that), with navigera at `navigera-ref`. Failures are annotations on the
-lines that failed. The `evidence` output is the directory holding their
-screenshots, for `actions/upload-artifact`.
+Every failure is marked on its line in the pull request. The last step keeps the report, with the screenshots and traces of what failed.
 
-## Container
+The action works on Linux, macOS and Windows machines. It takes the latest release of bitti. `version: v0.8.0` picks another one.
 
-`Dockerfile` builds an image with bitti and Debian's headless Chromium,
-amd64 or arm64, from the directory holding both checkouts (see Building):
+## Start your app first
 
-```console
-$ docker build -f bitti/Dockerfile -t bitti .
-$ docker run --rm --network host -v "$PWD/tests:/tests:ro" bitti run /tests --base-url http://127.0.0.1:3000
+Tell bitti how to start it, and it waits until the app answers:
+
+```toml
+# bitti.toml
+base_url = "http://localhost:3000"
+paths = ["tests"]
+
+[server]
+command = "npm start"
+url = "http://localhost:3000"
 ```
 
-It runs as an unprivileged user (any uid, so OpenShift's random ones too),
-with a read-only root filesystem if asked (`HOME=/tmp`, a `/tmp` to write
-to, and a writable working directory: `.bitti/` with the last run,
-timings and evidence goes there, `/work` by default), and without Chrome's own sandbox: a container without user
-namespaces can't give Chrome one, and the container is the boundary.
-`examples/kubernetes/job.yaml` is a Job: the tests from a ConfigMap, JUnit
-and evidence in `/work/out`, a memory-backed `/dev/shm`.
+`bitti run` then starts the app before the tests and stops it at the end. On your own computer it uses an app that is already running. More in [bitti.toml](../reference/config.md).
+
+## Any other CI
+
+Install bitti with any of [these commands](../start/install.md), then run it:
+
+```sh
+pip install bitti
+bitti run tests --junit report.xml
+```
+
+The command ends with 0 when everything passed, and with 1 when a test failed. On a machine without Chrome, run `bitti navigera install-browser` first.
+
+## Split a long run over machines
+
+`--shard 1/3` runs a third of the scenarios. Start three machines, and let each keep its results:
+
+```sh
+bitti run tests --shard 1/3 --reporter jsonl > shard-1.jsonl
+```
+
+When all are done, collect the files in one folder and join them:
+
+```sh
+bitti merge shards --junit report.xml --html report.html
+```
+
+## What changes under CI
+
+bitti sees that it runs in CI by the variable `CI`, which nearly every service sets:
+
+- A test tagged `@only` is an error, so one that you forgot to untag can't hide the rest.
+- A `pause` step doesn't stop the run, and `handoff` fails at once, because nobody is there.
+- `[server]` always starts a new app.

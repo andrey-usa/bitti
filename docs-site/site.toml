@@ -1,121 +1,206 @@
 # The docs site: its parts, its pages, and where each page's text comes from.
 # docs-site/build.py writes every page from this (python3 docs-site/build.py --help).
 # The parts and their order are the same for every tool; the pages in them differ.
+# A part's `about` is its line in the README. A page with no title or `about` here
+# takes them from its first heading and its opening line.
 
 name = "bitti"
 repo = "andrey-usa/bitti"
 branch = "next"
 binary = "bitti"
+front = "docs/front.md"
 summary = """
-bitti runs plain-text web tests (.bt files, and Gherkin .feature files) on real
-Chrome through navigera, in-process: one native binary, no Node, no driver
-process, no model at run time; API tests run with no browser at all.
+bitti runs web tests written as plain text: one step on a line, no code. One
+native binary drives real Chrome, with no Node and no driver to install. API
+tests run with no browser at all, and Gherkin files run as they are.
 """
 
 [coverage.ignore]
 # README sections that point at the site rather than hold text of their own.
-"README.md" = ["Benchmarks", "Documentation", "Contributing", "License"]
+"README.md" = ["For AI agents", "Benchmarks", "Documentation", "Contributing", "License"]
+
+# How much text a page may put in one place, in words: past this a reader skims or leaves.
+[reading]
+paragraph = 60
+item = 45
+cell = 32
+sentence = 35
+stretch = 220
+examples = ["Guides", "Concepts", "Reference"]
 
 [[part]]
 title = "Start"
+about = "install it, and test a practice shop."
 
 [[part.page]]
 title = "Install"
 path = "start/install.md"
-about = "Every way to install bitti, and how to check it worked."
-source = { file = "README.md", section = "Install" }
+about = "Every way to install bitti, and how to check that it works."
+source = [{ file = "README.md", section = "Install" }, "docs/install.md"]
 
 [[part.page]]
 title = "Quick start"
 path = "start/quick-start.md"
-about = "One .bt file, one scenario, one run."
+about = "One small test, on a page that is online for this."
 source = { file = "README.md", section = "Quick start" }
 
 [[part.page]]
-title = "Worked examples"
+title = "Your first test"
 path = "start/tutorial.md"
-about = "The example suites in the repository, as they are: a shop, a sign-in, data rows and shared flows, and a Kubernetes Job."
-source = { file = "docs/examples.md" }
+source = "docs/tutorial.md"
+
+[[part.page]]
+path = "start/examples.md"
+source = "docs/examples.md"
 
 [[part]]
 title = "Guides"
+about = "one for each task, such as signing in, mocking a server, testing an API or running in CI."
 
 [[part.page]]
-title = "Test an API without a browser"
+path = "guides/record.md"
+source = "docs/guides/record.md"
+
+[[part.page]]
+path = "guides/fix-a-test.md"
+source = "docs/guides/fix-a-test.md"
+
+[[part.page]]
+path = "guides/sign-in.md"
+source = "docs/guides/sign-in.md"
+
+[[part.page]]
+path = "guides/share-steps.md"
+source = "docs/guides/share-steps.md"
+
+[[part.page]]
+path = "guides/data-rows.md"
+source = "docs/guides/data-rows.md"
+
+[[part.page]]
+path = "guides/mock.md"
+source = "docs/guides/mock.md"
+
+[[part.page]]
 path = "guides/api-tests.md"
-about = "Scenarios of http and exec steps that start no browser, and what each request costs."
-source = { file = "docs/api-tests.md" }
+source = "docs/guides/api-tests.md"
 
 [[part.page]]
-title = "Run Gherkin feature files"
+path = "guides/outline.md"
+source = "docs/guides/outline.md"
+
+[[part.page]]
+path = "guides/screenshots.md"
+source = "docs/guides/screenshots.md"
+
+[[part.page]]
+path = "guides/accessibility.md"
+source = "docs/guides/accessibility.md"
+
+[[part.page]]
+path = "guides/speed.md"
+source = "docs/guides/speed.md"
+
+[[part.page]]
+path = "guides/files.md"
+source = "docs/guides/files.md"
+
+[[part.page]]
+path = "guides/clock.md"
+source = "docs/guides/clock.md"
+
+[[part.page]]
+path = "guides/programs.md"
+source = "docs/guides/programs.md"
+
+[[part.page]]
+path = "guides/flaky-tests.md"
+source = "docs/guides/flaky-tests.md"
+
+[[part.page]]
 path = "guides/gherkin.md"
-about = "Run .feature files as they are, beside .bt files, with their steps defined in .bt."
-source = { file = "docs/gherkin.md" }
+source = "docs/guides/gherkin.md"
 
 [[part.page]]
-title = "Run bitti in GitHub Actions or a container"
+path = "guides/electron.md"
+source = "docs/guides/electron.md"
+
+[[part.page]]
 path = "guides/ci.md"
-about = "The GitHub Action, the container image, and a Kubernetes Job."
-source = { file = "docs/guides/ci.md" }
+source = "docs/guides/ci.md"
+
+[[part.page]]
+path = "guides/container.md"
+source = "docs/guides/container.md"
 
 [[part]]
 title = "Concepts"
+about = "how a run works, how bitti waits, and how to name an element."
 
 [[part.page]]
-title = "Flows, sign-ins and hooks"
-path = "concepts/flows.md"
-about = "Steps shared between scenarios: flows, optional steps and conditions, signing in once per run, the hooks around scenarios, and handing a step to a person."
-source = { file = "docs/format.md", section = "Flows, conditions, sign-ins and hooks" }
+path = "concepts/how-it-works.md"
+source = "docs/concepts/how-it-works.md"
+
+[[part.page]]
+path = "concepts/waiting.md"
+source = "docs/concepts/waiting.md"
+
+[[part.page]]
+path = "concepts/naming.md"
+source = "docs/concepts/naming.md"
+
+[[part.page]]
+path = "concepts/browsers.md"
+source = "docs/concepts/browsers.md"
 
 [[part]]
 title = "Reference"
+about = "the test file, every step and check, every option, the reports and `bitti.toml`."
 
 [[part.page]]
-title = "The .bt format"
 path = "reference/format.md"
-about = "Every top-level line, step and variable a .bt file can hold."
-source = { file = "docs/format.md", sections = ["Files, steps and variables", "HTTP requests", "Retries, pauses and the clock", "Data rows"], intro = "Checks have their own pages: [Checks: expect](checks.md), [Checks: soft, ax and screenshots](checks-soft.md)." }
+source = "docs/reference/format.md"
 
 [[part.page]]
-title = "Checks: expect"
+path = "reference/steps.md"
+source = "docs/reference/steps.md"
+
+[[part.page]]
 path = "reference/checks.md"
-about = "The expect table: every check a step can make, and how each comparison reads."
-source = { file = "docs/format.md", section = "Checks: expect" }
+source = "docs/reference/checks.md"
 
 [[part.page]]
-title = "Checks: soft, ax and screenshots"
-path = "reference/checks-soft.md"
-about = "`--soft` failures that fail a scenario at its end, matching the accessibility tree, and screenshot baselines and diffs."
-source = { file = "docs/format.md", section = "Checks: soft, ax and screenshots" }
+path = "reference/variables.md"
+source = "docs/reference/variables.md"
 
 [[part.page]]
-title = "Running"
-path = "reference/running.md"
-about = "bitti run and its flags: which scenarios run, and in which browsers and apps."
-source = { file = "docs/running.md", preamble = true, sections = ["Picking what runs", "Browsers and apps"] }
+path = "reference/http.md"
+source = "docs/reference/http.md"
 
 [[part.page]]
-title = "Reports and evidence"
+path = "reference/run.md"
+source = "docs/reference/run.md"
+
+[[part.page]]
+path = "reference/commands.md"
+source = "docs/reference/commands.md"
+
+[[part.page]]
 path = "reference/reports.md"
-about = "What a run prints and saves: console, jsonl, JUnit, Allure, the HTML report, video, traces, watch and shards."
-source = { file = "docs/running.md", section = "Reports and evidence" }
+source = "docs/reference/reports.md"
 
 [[part.page]]
-title = "Failures and fixes"
-path = "reference/failures.md"
-about = "What a failure prints, fixing locators with bitti fix, and the tools that write scenarios: navigera, from-session, record, mcp."
-source = { file = "docs/running.md", section = "Failures and fixes" }
+path = "reference/output.md"
+source = "docs/reference/output.md"
 
 [[part.page]]
-title = "Config: bitti.toml"
 path = "reference/config.md"
-about = "What a run takes by default from bitti.toml, the app it starts first, and named environments."
-source = { file = "docs/config.md" }
+source = "docs/reference/config.md"
 
 [[part.page]]
 title = "bitti --help"
 path = "reference/help.md"
-about = "The commands and each one's options, exactly as this build prints them."
+about = "Every command and its options, exactly as this version prints them."
 source = [
   { run = ["--help"] },
   { intro = "## run", run = ["run", "--help"] },
@@ -128,61 +213,66 @@ source = [
   { intro = "## from-session", run = ["from-session", "--help"] },
   { intro = "## mcp", run = ["mcp", "--help"] },
 ]
+reading = false
 
 [[part]]
 title = "Agents"
+about = "what an AI agent gets: the skill, an MCP server, and the docs as markdown."
 
 [[part.page]]
-title = "For AI agents"
 path = "agents/overview.md"
-about = "What an agent gets: the skill, the MCP server with the browser and the test tools, and these docs as markdown."
-source = { file = "README.md", section = "For AI agents" }
+source = "docs/agents/overview.md"
+
+[[part.page]]
+path = "agents/mcp.md"
+source = "docs/agents/mcp.md"
 
 [[part.page]]
 title = "Skill"
 path = "agents/skill.md"
-about = "The guide `bitti skill` gives an agent, as this version prints it."
-source = { file = "skills/bitti/SKILL.md" }
+about = "The guide that `bitti skill` gives an agent, as this version prints it."
+source = "skills/bitti/SKILL.md"
+reading = false
 
 [[part]]
 title = "Benchmarks"
+about = "the times and the memory, how they are measured, and where bitti loses."
 
 [[part.page]]
 title = "Results"
 path = "benchmarks/results.md"
-about = "bitti against Playwright Test on Node and on Bun, on Playwright's own TodoMVC suite, from one CI run: time, CPU, and runner and browser memory."
-source = { file = "docs/benchmarks.md" }
+source = "docs/benchmarks.md"
 
 [[part.page]]
-title = "Where bitti is not ahead"
 path = "benchmarks/losses.md"
-about = "Each measure on which Playwright beat bitti in the same run."
-source = { file = "docs/losses.md" }
+source = "docs/losses.md"
 
 [[part.page]]
 title = "The 40-scenario suite"
 path = "benchmarks/suite40.md"
-about = "bitti's 40-scenario suite and its Playwright Test twin, on a shop and a gauntlet of awkward pages, which CI runs on three operating systems."
-source = { file = "bench/suite40/README.md" }
+about = "A second suite, with its Playwright Test twin, that CI runs on three systems."
+source = "bench/suite40/README.md"
 
 [[part]]
 title = "Project"
+about = "what changed, how to build and test it, and how to report a security problem."
 
 [[part.page]]
 title = "Changelog"
 path = "project/changelog.md"
 about = "What changed in each release, and what is on the way."
-source = { file = "CHANGELOG.md" }
+source = "CHANGELOG.md"
 long = true
+reading = false
 
 [[part.page]]
 title = "Contributing"
 path = "project/contributing.md"
-about = "How to build bitti against navigera, run its tests, and keep its performance gate green."
-source = { file = "CONTRIBUTING.md" }
+about = "How to build bitti beside navigera, and how to run its tests."
+source = "CONTRIBUTING.md"
 
 [[part.page]]
 title = "Security"
 path = "project/security.md"
-about = "What bitti protects and how, and how to report a problem."
-source = { file = "SECURITY.md" }
+about = "What bitti protects, and how to report a problem."
+source = "SECURITY.md"

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -862 1064 1064" width="64" height="64" role="img" aria-label="bitti">
+  <title>bitti</title>
+  <g transform="scale(1 -1)">
+    <path d="M181 262 L392 58 L812 594" fill="none" stroke="#1B7346" stroke-width="112" stroke-linejoin="round"/>
+    <circle cx="122" cy="318" r="80" fill="none" stroke="#1B7346" stroke-width="40"/>
+    <circle cx="846" cy="638" r="92" fill="#EE6C3E"/>
+  </g>
+</svg>

@@ -14,3 +14,4 @@ create-missing = false
 site-url = "/bitti/"
 git-repository-url = "https://github.com/andrey-usa/bitti"
 no-section-label = true
+additional-css = ["theme/docs.css"]
