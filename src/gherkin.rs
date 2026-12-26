@@ -36,7 +36,7 @@ fn cells(t: &str) -> Vec<String> {
 
 /// A Gherkin step, kept as written until [`resolve`] finds what it does.
 fn pending(line: usize, keyword: &str, text: &str) -> Step {
-    Step { line, text: format!("{keyword} {text}"), action: Action::Gherkin(text.to_string()), indent: 0 }
+    Step { line, text: format!("{keyword} {text}"), action: Action::Gherkin(text.to_string()), indent: 0, reads: false }
 }
 
 /// An `Examples` table: its tags, header and rows.

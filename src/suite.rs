@@ -137,6 +137,8 @@ pub struct Step {
     /// How far the line is indented: the steps of an `if` are indented
     /// more than the `if`.
     pub indent: usize,
+    /// It reads a file (see [`each_input`]).
+    pub reads: bool,
 }
 
 /// Steps read in order, nested by indentation under their `if`s.
@@ -742,8 +744,8 @@ pub fn parse(file: &Path, text: &str) -> Result<Suite, ParseError> {
                 crate::axtree::compile(tree).map_err(|m| err(line_no, m))?;
                 tree_until = j;
             }
-            anchor_inputs(&mut step, file.parent().unwrap_or(Path::new(".")));
-            let step = Step { line: line_no, text: trimmed.to_string(), action: step, indent: indent_of(raw) };
+            let reads = anchor_inputs(&mut step, file.parent().unwrap_or(Path::new(".")));
+            let step = Step { line: line_no, text: trimmed.to_string(), action: step, indent: indent_of(raw), reads };
             match &block {
                 Block::None => {
                     return Err(err(line_no, "a step outside any `scenario`, `flow` or `before each` block".into()))
@@ -1213,8 +1215,9 @@ fn check_suite(suite: &Suite, read: &mut std::collections::HashSet<(PathBuf, usi
 
 /// Files a step reads are found next to the `.bt` file, as `use` and `for
 /// each` are, so a suite runs the same from any directory. Absolute paths,
-/// `-` (stdin) and paths that start with a variable are left alone.
-fn anchor_inputs(action: &mut Action, dir: &Path) {
+/// `-` (stdin) and paths that start with a variable are left alone. True for
+/// a step that reads any.
+fn anchor_inputs(action: &mut Action, dir: &Path) -> bool {
     match action {
         Action::Optional(inner) => return anchor_inputs(inner, dir),
         Action::Exec { argv, dir: d, .. } => {
@@ -1232,11 +1235,14 @@ fn anchor_inputs(action: &mut Action, dir: &Path) {
         }
         _ => {}
     }
+    let mut reads = false;
     each_input(action, &mut |path| {
+        reads = true;
         if !path.is_empty() && path != "-" && !path.starts_with("${") && Path::new(path.as_str()).is_relative() {
             *path = dir.join(path.as_str()).to_string_lossy().into_owned();
         }
     });
+    reads
 }
 
 /// The path of each file a step reads: `upload`, `state load`, `eval
@@ -1341,7 +1347,9 @@ fn each_input(action: &mut Action, found: &mut dyn FnMut(&mut String)) {
 }
 
 /// Files that steps read and that aren't there: (`.bt` file, line, path) for
-/// each. A step before may make one, so for `lint` it is a warning.
+/// each. A step before may make one, so for `lint` it is a warning. Every
+/// suite has its own copy of the flows it shares, so this must cost next to
+/// nothing for a step that reads no file.
 pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
     // What a `state save` writes is there when its `state load` runs.
     fn saved(steps: &[Step], names: &mut Vec<String>) {
@@ -1352,15 +1360,16 @@ pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
             }
         }
     }
-    fn look(steps: &[Step], bt: &Path, names: &[String], out: &mut Vec<(PathBuf, usize, String)>) {
+    fn look(steps: &[Step], bt: &Path, out: &mut Vec<(PathBuf, usize, String)>) {
         for st in steps {
-            each_input(&mut st.action.clone(), &mut |path| {
-                let there = path == "-" || path.contains("${") || Path::new(path.as_str()).exists();
-                if !there && !names.iter().any(|n| Path::new(path.as_str()).ends_with(n)) {
-                    out.push((bt.to_path_buf(), st.line, path.clone()));
-                }
-            });
-            look(under(&st.action), bt, names, out);
+            if st.reads {
+                each_input(&mut st.action.clone(), &mut |path| {
+                    if path != "-" && !path.contains("${") && !Path::new(path.as_str()).exists() {
+                        out.push((bt.to_path_buf(), st.line, path.clone()));
+                    }
+                });
+            }
+            look(under(&st.action), bt, out);
         }
     }
     let scenarios = suite.scenarios.iter().map(|sc| (&sc.steps, &suite.file));
@@ -1368,10 +1377,13 @@ pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
     let shared = suite.flows.values().map(|f| (&f.steps, &f.file));
     let auths = suite.auths.values().map(|a| (&a.steps, &a.file));
     let all: Vec<_> = hooks.map(|s| (s, &suite.file)).into_iter().chain(scenarios).chain(shared).chain(auths).collect();
-    let mut names = Vec::new();
-    all.iter().for_each(|(steps, _)| saved(steps, &mut names));
     let mut out = Vec::new();
-    all.iter().for_each(|(steps, bt)| look(steps, bt, &names, &mut out));
+    all.iter().for_each(|(steps, bt)| look(steps, bt, &mut out));
+    if !out.is_empty() {
+        let mut names = Vec::new();
+        all.iter().for_each(|(steps, _)| saved(steps, &mut names));
+        out.retain(|(_, _, path)| !names.iter().any(|n| Path::new(path).ends_with(n)));
+    }
     out
 }
 
