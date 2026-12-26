@@ -49,7 +49,7 @@ FAIL  tests/order.bt:10  An order can be placed  (715 ms)
 |---|---|
 | `line 13:` | The step, and what went wrong |
 | `at` | The address and the title of the page at that moment |
-| `note:` | An earlier step that may be the cause, such as a click that changed nothing or a form the browser held back |
+| `note:` | A possible cause: a click that changed nothing, a form the browser held back, a page that didn't open, doesn't answer or answered with an error, an error in its script |
 | `nearest on the page:` | What comes closest to the element the step looked for. [`bitti fix`](../guides/fix-a-test.md#take-a-suggestion) puts it in |
 | `screenshot`, `video` | Where the picture and the film are |
 

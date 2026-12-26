@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use navigera::protocol::{parse_args, Command, Driver, SessionConfig};
+use navigera::protocol::{parse_args, Command, Driver, Outcome, SessionConfig};
 use serde_json::Value;
 
 use crate::expect::{compare, Expect, HttpRead, Matcher, Prop, RequestRead, Shot, Subject};
@@ -153,7 +153,8 @@ pub struct Failure {
     pub message: String,
     /// Where the page was.
     pub at: Option<(String, String)>,
-    /// Something earlier that likely explains it (a click that changed nothing).
+    /// What likely explains it: something earlier (a click that changed
+    /// nothing), or what is wrong with the page.
     pub hint: Option<String>,
     pub screenshot: Option<PathBuf>,
     /// When the element wasn't there: what on the page comes closest,
@@ -412,6 +413,9 @@ pub struct Runner {
     /// One `expect screenshot` as it is polled: when its first capture was
     /// taken, and whether two captures in a row have differed since.
     shot_watch: Option<(Instant, bool)>,
+    /// The first error that the page's script threw since the last step
+    /// that acted, as navigera notes it.
+    threw: Option<String>,
 }
 
 impl Runner {
@@ -454,6 +458,7 @@ impl Runner {
             jar: Default::default(),
             bare: false,
             shot_watch: None,
+            threw: None,
         }
     }
 
@@ -504,6 +509,7 @@ impl Runner {
     fn clean(&mut self, line: usize) -> Result<(), Box<Failure>> {
         let clean = self.ensure_browser().and_then(|()| {
             let fresh = std::mem::replace(&mut self.fresh, false);
+            self.threw = None;
             let Some(driver) = self.driver.as_mut() else { return Ok(()) };
             // An Electron app attached to (`--attach`) is the developer's own:
             // it can't be started again, so the scenarios go on where the one
@@ -886,24 +892,41 @@ impl Runner {
                 source: scope.inner.clone().map(|(file, s)| (file, s.line, s.text)),
             };
         }
-        let at = self.driver.as_mut().and_then(|d| d.run(&Command::Url {}).ok()).map(|v| {
-            (
-                v.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
-                v.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
-            )
-        });
-        let shot = self.evidence_dir(suite, label).join("screenshot.png");
-        let screenshot = std::fs::create_dir_all(shot.parent().unwrap_or(Path::new(".")))
-            .ok()
-            .and_then(|_| {
-                let cmd = parse(&["screenshot".into(), "--path".into(), shot.display().to_string()]).ok()?;
-                self.driver.as_mut()?.run(&cmd).ok()
-            })
-            .map(|_| shot);
+        // While the browser waits for a site that is silent, it neither reads
+        // nor draws the page that it still shows.
+        let silent = self.driver.as_ref().and_then(|d| d.session().unanswered());
+        if silent.is_some() {
+            self.look(&["cdp", "Page.stopLoading"]);
+        }
+        let part = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let mut at = self.look(&["url"]).map(|v| (part(&v, "url"), part(&v, "title")));
+        let mut hangs = at.as_ref().is_some_and(|(url, _)| url.is_empty());
+        let mut screenshot = None;
+        if hangs {
+            // The browser knows the address all the same, unless it is gone.
+            let known = self.look(&["cdp", "Target.getTargetInfo"]);
+            let known = known.as_ref().and_then(|v| v.pointer("/result/targetInfo"));
+            at = known.map(|v| (part(v, "url"), part(v, "title")));
+            hangs = at.is_some();
+        } else {
+            let shot = self.evidence_dir(suite, label).join("screenshot.png");
+            if std::fs::create_dir_all(shot.parent().unwrap_or(Path::new("."))).is_ok() {
+                screenshot = self.look(&["screenshot", "--path", &shot.display().to_string()]).map(|_| shot);
+            }
+        }
+        // `expect no errors` has said what the page threw.
+        let errors = matches!(&step.action, Action::Expect(e) if matches!(e.subject, Subject::Errors));
+        let error = self.threw.take().filter(|_| !errors);
+        let stuck = || "the page doesn't answer: its script may be stuck in a loop".to_string();
+        let page = silent.or_else(|| if hangs { Some(stuck()) } else { self.page_at_fault() }).or(error);
+        let page = page.filter(|why| !message.contains(why.as_str()));
+        let hint: Vec<String> = scope.noop.iter().chain(&page).map(|why| bt_terms(why)).collect();
         // A step of a flow failed: what comes closest is to its element.
         let inner = scope.inner.clone();
         let action = inner.as_ref().map_or(&step.action, |(_, s)| &s.action);
-        let nearest = if message.contains("no element") {
+        let nearest = if hangs {
+            Vec::new()
+        } else if message.contains("no element") {
             self.nearest(action, scope)
         } else if message.contains("is covered by") {
             self.uncover(&message)
@@ -916,11 +939,33 @@ impl Runner {
             text: step.text.clone(),
             message: bt_terms(&message),
             at,
-            hint: scope.noop.clone(),
+            hint: (!hint.is_empty()).then(|| hint.join("; ")),
             screenshot,
             nearest,
             source,
         }
+    }
+
+    /// A look at the page for a failure's report. The page may be the one
+    /// that hangs, so it isn't waited for as long as by a step.
+    fn look(&mut self, words: &[&str]) -> Option<Value> {
+        let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let until = Instant::now() + LOOK;
+        let outcome = self.driver.as_mut()?.run_op_until(&parse(&words).ok()?, Some(until)).ok()?;
+        self.threw = self.threw.take().or_else(|| threw(&outcome));
+        Some(outcome.result)
+    }
+
+    /// Why the page that the scenario stands on isn't the one it should be:
+    /// it didn't come, or its site answered with an error.
+    fn page_at_fault(&self) -> Option<String> {
+        let session = self.driver.as_ref()?.session();
+        session.missing(0).map(|(_, why)| why).or_else(|| {
+            let (url, _, doc) = session.url_title();
+            // The browser's own error page: why it is there is said already.
+            let doc = doc.filter(|_| !url.starts_with("chrome-error:"))?;
+            session.doc_report(&doc, &url).map(|(_, note)| note)
+        })
     }
 
     /// What on the page comes closest to the element a step asked for.
@@ -1011,10 +1056,11 @@ impl Runner {
                 if let Some(ms) = self.opts.slowmo.filter(|_| !self.bare) {
                     std::thread::sleep(Duration::from_millis(ms));
                 }
-                let outcome = self.command(&words)?;
+                let outcome = self.outcome(&words)?;
+                self.threw = threw(&outcome);
                 // A click that changed nothing, or a submit the form's checks
                 // held back, explains a failure soon after.
-                let said = |k: &str| outcome.get(k).and_then(Value::as_str);
+                let said = |k: &str| outcome.result.get(k).and_then(Value::as_str);
                 scope.noop = match (said("not_submitted"), said("no_effect")) {
                     (Some(n), _) => Some(format!("the step at line {} ({}): {n}", step.line, step.text)),
                     (None, Some(n)) => {
@@ -1496,6 +1542,13 @@ impl Runner {
 
     /// One navigera command line, run in-process.
     fn command(&mut self, words: &[String]) -> Result<Value, String> {
+        let outcome = self.outcome(words)?;
+        self.threw = self.threw.take().or_else(|| threw(&outcome));
+        Ok(outcome.result)
+    }
+
+    /// [`Self::command`], with what navigera notes beside the result.
+    fn outcome(&mut self, words: &[String]) -> Result<Outcome, String> {
         let words = self.absolute(words)?;
         // A key chord's ControlOrMeta, as Playwright spells it: Meta on a
         // Mac, Control elsewhere.
@@ -1505,7 +1558,7 @@ impl Runner {
         } else {
             words
         };
-        let cmd = parse(&words)?;
+        let (cmd, limit_ms) = parse_with_limit(&words)?;
         if matches!(cmd, Command::Quit { .. }) {
             return Err("`quit` isn't a step: the run closes the browser".into());
         }
@@ -1515,9 +1568,15 @@ impl Runner {
                 words.join(" ")
             ));
         }
-        let until = self.cap;
+        let cap = self.cap;
         let driver = self.driver().map_err(|e| browser_failed(&format!("{e:#}")))?;
-        driver.run_op_until(&cmd, until).map(|o| o.result).map_err(|e| format!("{e:#}"))
+        // These have no limit of their own: `reload --timeout-ms 3000`.
+        let ends = matches!(cmd, Command::Back {} | Command::Forward {} | Command::Reload {} | Command::TabNew { .. });
+        let own = limit_ms.filter(|_| ends).and_then(|ms| Duration::try_from_secs_f64(ms / 1000.0).ok());
+        // What is left is read a moment later: with a millisecond more, the
+        // error names the limit that the step gave.
+        let own = own.map(|limit| Instant::now() + limit + Duration::from_millis(1));
+        driver.run_op_until(&cmd, cap.into_iter().chain(own).min()).map_err(|e| format!("{e:#}"))
     }
 
     /// `goto /cart` against the base URL.
@@ -1640,7 +1699,27 @@ impl Runner {
             _ => default_ms,
         };
         let limit = self.capped(Duration::from_millis(e.timeout_ms.unwrap_or(default_ms)));
-        let deadline = Instant::now() + limit;
+        let cap = self.cap;
+        let held = self.expect_within(e, scope, limit);
+        self.cap = cap;
+        held
+    }
+
+    /// When a look at the page that begins now is over, for a check that
+    /// has until `deadline`. A page that is slow to answer gets a little
+    /// longer, but not one whose site a step has waited for in vain.
+    fn look_ends(&self, e: &Expect, deadline: Instant) -> Option<Instant> {
+        // These take their time on a large page.
+        if matches!(e.subject, Subject::Accessible { .. } | Subject::Screenshot(_)) {
+            return None;
+        }
+        let in_vain = self.driver.as_ref().is_some_and(|d| d.session().waited_in_vain().is_some());
+        Some(if in_vain { deadline } else { deadline.max(Instant::now() + LOOK) })
+    }
+
+    /// [`Self::expect`], which puts the scenario's own limit back after it.
+    fn expect_within(&mut self, e: &Expect, scope: &mut Scope, limit: Duration) -> Result<(), String> {
+        let (cap, deadline) = (self.cap, Instant::now() + limit);
         let value = scope.word(&e.value)?;
         let mut woken = false;
         // An audit reads the whole page: each one comes a little later.
@@ -1648,6 +1727,7 @@ impl Runner {
         let mut pause = if audit { POLL * 4 } else { POLL };
         self.shot_watch = None;
         loop {
+            self.cap = cap.into_iter().chain(self.look_ends(e, deadline)).min();
             let left = deadline.saturating_duration_since(Instant::now());
             let (holds, actual) = self.check(e, &value, scope, left)?;
             if holds != e.negate {
@@ -2719,15 +2799,23 @@ pub fn is_serial(tags: &[String]) -> bool {
 }
 
 pub(crate) fn parse(words: &[String]) -> Result<Command, String> {
+    parse_with_limit(words).map(|(command, _)| command)
+}
+
+/// [`parse`], and the `--timeout-ms` of a step whose command has no field
+/// for it.
+fn parse_with_limit(words: &[String]) -> Result<(Command, Option<f64>), String> {
     let parsed =
         parse_args(std::iter::once("navigera".to_string()).chain(words.iter().cloned())).map_err(|e| match e {
             navigera::protocol::ArgsError::Help(_) => format!("`{}` needs more", words.join(" ")),
-            navigera::protocol::ArgsError::Invalid(m) => m.lines().next().unwrap_or("").to_string(),
+            navigera::protocol::ArgsError::Invalid(m) => bt_terms(m.lines().next().unwrap_or("")),
         })?;
     if parsed.start || parsed.mcp || parsed.local.is_some() {
         return Err(format!("`{}` isn't a browser step", words.first().map(String::as_str).unwrap_or("")));
     }
-    parsed.command.ok_or_else(|| format!("`{}` isn't a browser step", words.join(" ")))
+    let given = words.iter().any(|w| w == "--timeout-ms" || w.starts_with("--timeout-ms="));
+    let limit_ms = given.then_some(parsed.config.timeout_ms);
+    parsed.command.map(|c| (c, limit_ms)).ok_or_else(|| format!("`{}` isn't a browser step", words.join(" ")))
 }
 
 fn describe(e: &Expect, value: &str, actual: &str, limit: Duration) -> String {
@@ -2896,12 +2984,49 @@ pub fn browser_failed(e: &str) -> String {
     format!("the browser didn't start: {rest}")
 }
 
+/// What one look at the page may take, for a check whose time is up and for
+/// the report of a step that failed.
+const LOOK: Duration = Duration::from_secs(5);
+
+/// The error that the page's script threw while a command ran, if any.
+fn threw(outcome: &Outcome) -> Option<String> {
+    outcome.notes.iter().find(|n| n.starts_with("the page threw ")).cloned()
+}
+
 /// navigera's errors end with advice for its own loop (read `ax`, act on a
-/// ref), which a `.bt` file can't follow: refs change between runs and are
-/// refused. Here the screenshot and a locator are the way.
+/// ref, `goto` it again), which a `.bt` file can't follow: refs change between
+/// runs and are refused, and a step that failed is over. Here the screenshot
+/// and a locator are the way.
 pub fn bt_terms(message: &str) -> String {
     let mut out = message.to_string();
     for (from, to) in [
+        // About the page.
+        ("; `errors` lists them", ""),
+        (": `goto` the URL again later", ""),
+        (": wait, then `goto` the URL again", ""),
+        (": read that, or `goto` it again (", " ("),
+        (": `wait` for what it shows (a longer --timeout-ms), or `goto` another page", ""),
+        (": it may pass by itself (`wait --ms 5000`, then `url`); if not, get this content another way", ""),
+        (": check for what the click should do (`wait --text ...`) before clicking again", ""),
+        ("`, then `goto` the page again", "` before the step that opens it"),
+        (
+            "read a part of it: `ax --grep <words>`, `ax --max-depth <n>` or `text --selector <css>`",
+            "check a part of it, with --selector <css>",
+        ),
+        // About the session, which is the run's.
+        ("; run `quit`, then `start` again", ""),
+        ("; this session has ended: run `start` again", ""),
+        (", `quit` ends the session", ""),
+        ("; use `quit` instead", ""),
+        (": use `quit`", ""),
+        (": use `reset` or `quit`", ""),
+        // About the element.
+        ("(`fill <ref> <value>` or --value)", "(`fill --label Email <value>` or --value)"),
+        ("<from> <to> (refs or selectors)", "both ends (`drag --from-text \"Task 1\" --to-text Done`)"),
+        ("; run `ax` for fresh refs", ""),
+        ("; run `ax` and try again", ""),
+        ("; target it by ref from `ax`", ""),
+        ("click it and pick the option by ref from `ax`", "click it, then click the option"),
         (
             "(a word that is not a number is read as CSS; refs are the numbers in `ax`, as in `click 12`, and --text matches visible text)",
             "(a bare word is read as CSS; for what the page shows, quote it: click \"Buy now\", or use --text)",
@@ -2909,6 +3034,12 @@ pub fn bt_terms(message: &str) -> String {
         ("; run `ax` to see the page)", "; the screenshot shows the page)"),
     ] {
         out = out.replace(from, to);
+    }
+    // `hover` alone: "a target: a ref from `ax` (`hover 12`), --selector …".
+    if let Some((at, end)) =
+        out.find("a ref from `ax` (`").and_then(|at| Some((at, at + out[at..].find("`), ")? + "`), ".len())))
+    {
+        out.replace_range(at..end, "\"its text\", --role button --name \"…\", ");
     }
     if out.contains("ERR_CONNECTION_REFUSED") && !out.contains("[server]") {
         out.push_str(" (a [server] in bitti.toml can start the app before the run)");
@@ -3443,6 +3574,65 @@ mod tests {
         assert!(!old.contains("--ref") && !old.contains("`ax`"), "{old}");
         let refused = bt_terms("goto http://127.0.0.1:1/: net::ERR_CONNECTION_REFUSED");
         assert!(refused.contains("[server]"), "{refused}");
+        // As navigera words them, and as a failure shows them.
+        for (said, shown) in [
+            ("the page threw TypeError: x is null and 2 more errors; `errors` lists them", "the page threw TypeError: x is null and 2 more errors"),
+            (
+                "the server answered 503 Service Unavailable; it failed, and the page shown is its error page: `goto` the URL again later",
+                "the server answered 503 Service Unavailable; it failed, and the page shown is its error page",
+            ),
+            (
+                "goto http://a.test/: the page stopped coming halfway, so the tab shows only a part of it: read that, or `goto` it again (net::ERR_FAILED)",
+                "goto http://a.test/: the page stopped coming halfway, so the tab shows only a part of it (net::ERR_FAILED)",
+            ),
+            (
+                "http://a.test/ has not answered in the 35 s since it was asked for: `wait` for what it shows (a longer --timeout-ms), or `goto` another page",
+                "http://a.test/ has not answered in the 35 s since it was asked for",
+            ),
+            (
+                "it asks for a name and password: `set credentials <user> <password>`, then `goto` the page again",
+                "it asks for a name and password: `set credentials <user> <password>` before the step that opens it",
+            ),
+            (
+                "The page may not have wired it up yet, or may answer later: check for what the click should do (`wait --text ...`) before clicking again",
+                "The page may not have wired it up yet, or may answer later",
+            ),
+            (
+                "the connection is closed (on a page that large, read a part of it: `ax --grep <words>`, `ax --max-depth <n>` or `text --selector <css>`)",
+                "the connection is closed (on a page that large, check a part of it, with --selector <css>)",
+            ),
+            (
+                "the connection to the browser closed (Page.navigate) — the browser is gone (exited: signal: 9 (SIGKILL)); run `quit`, then `start` again",
+                "the connection to the browser closed (Page.navigate) — the browser is gone (exited: signal: 9 (SIGKILL))",
+            ),
+            (
+                "the tab is closed (target 6A33601F…, closed by the page or in the browser); `tab-new [url]` opens another, `quit` ends the session",
+                "the tab is closed (target 6A33601F…, closed by the page or in the browser); `tab-new [url]` opens another",
+            ),
+            ("tab-close 0: refusing to close the session's only tab; use `quit` instead", "tab-close 0: refusing to close the session's only tab"),
+            (
+                "cdp Browser.close: refused, it ends the browser under the session: use `quit`",
+                "cdp Browser.close: refused, it ends the browser under the session",
+            ),
+            (
+                "select selector \"#d\": the element is div, not a <select> or a combobox (role=combobox, aria-haspopup=listbox); click it and pick the option by ref from `ax`",
+                "select selector \"#d\": the element is div, not a <select> or a combobox (role=combobox, aria-haspopup=listbox); click it, then click the option",
+            ),
+            ("upload: the element is gone from the page; run `ax` for fresh refs", "upload: the element is gone from the page"),
+        ] {
+            assert_eq!(bt_terms(said), shown);
+        }
+        // What navigera says of a step without its element or its value.
+        for (step, shown) in [
+            (
+                "hover",
+                "hover needs a target: \"its text\", --role button --name \"…\", --selector <css> or --text <visible text>",
+            ),
+            ("fill", "fill needs a value (`fill --label Email <value>` or --value)"),
+            ("drag", "drag needs both ends (`drag --from-text \"Task 1\" --to-text Done`)"),
+        ] {
+            assert_eq!(parse(&[step.to_string()]).err().as_deref(), Some(shown));
+        }
     }
 
     #[test]

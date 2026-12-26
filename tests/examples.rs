@@ -255,6 +255,84 @@ fn a_failure_says_what_was_expected_seen_and_why() {
     assert!(out.contains("0 passed, 6 failed"), "{out}");
 }
 
+/// A failure says when the page is to blame: it never came, its site is
+/// silent or answered with an error, its script threw one or hangs. A page
+/// that can't answer holds the run up for a few seconds, not for a minute.
+#[test]
+fn a_failure_says_when_the_page_is_to_blame() {
+    use std::io::{Read, Write};
+    let Some(_turn) = chrome() else { return };
+    let listen = || std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let gone = listen().local_addr().unwrap();
+    let (server, dir) = (listen(), own_dir("page-to-blame"));
+    let site = server.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for mut c in server.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut head = [0u8; 4096];
+                let n = c.read(&mut head).unwrap_or(0);
+                let head = String::from_utf8_lossy(&head[..n]).to_string();
+                let (status, page) = match head.split(' ').nth(1) {
+                    Some("/broken") => ("500 Internal Server Error", "<h1>Sorry</h1>".to_string()),
+                    Some("/silent") => loop {
+                        std::thread::park();
+                    },
+                    _ => (
+                        "200 OK",
+                        format!(
+                            "<title>Shop</title><a href=http://{gone}/pay>Pay</a> <a href=/broken>Order</a> \
+                             <a href=/silent>Wait</a> \
+                             <button onclick=nope()>Save</button>"
+                        ),
+                    ),
+                };
+                let length = page.len();
+                let _ = write!(
+                    c,
+                    "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{page}"
+                );
+            });
+        }
+    });
+    let mut tests = format!("base http://{site}\n");
+    let fails = "expect text Thanks --timeout-ms 300";
+    let hang = "eval \"setTimeout(() => { for (const t = Date.now(); Date.now() - t < 20000;); }, 100)\"";
+    // (Windows takes 2 s to say that a port is closed.)
+    let steps = ["Pay", "Order", "Wait --timeout-ms 500", "Save"].map(|c| format!("click --text {c}\n  {fails}"));
+    let silent = "eval \"history.replaceState(0, '', '/silent')\"\n  reload --timeout-ms 900";
+    for (i, steps) in steps.into_iter().chain([format!("{hang}\n  {fails}"), silent.into()]).enumerate() {
+        tests += &format!("\nscenario \"{i}\"\n  goto /\n  {steps}\n");
+    }
+    std::fs::write(dir.join("t.bt"), tests).unwrap();
+    let begun = std::time::Instant::now();
+    let (code, out) = bitti_in(&dir, &["run", "t.bt"], &[]);
+    let took = begun.elapsed().as_secs();
+    assert!(code == 1 && out.contains("0 passed, 6 failed"), "{out}");
+    for said in [
+        format!(
+            "note: http://{gone}/pay did not open, so the tab shows the browser's own error page: nothing answered"
+        ),
+        "note: the server answered 500 Internal Server Error; it failed, and the page shown is its error page\n".into(),
+        format!("at http://{site}/, title \"Shop\"\n      note: http://{site}/silent has not answered in the "),
+        "note: the page threw ReferenceError: nope is not defined\n".into(),
+        format!("at http://{site}/, title \"Shop\"\n      note: the page doesn't answer: its script may be stuck in a loop\n"),
+    ] {
+        assert!(out.contains(&said), "no {said:?} in\n{out}");
+    }
+    let waited = out.split("reload: no answer from the site within ").nth(1).and_then(|rest| rest.split(' ').next());
+    let waited = waited.and_then(|ms| ms.parse().ok()).unwrap_or(0);
+    assert!((500..=900).contains(&waited), "reload waited {waited} ms, not 900: {out}");
+    assert!(took < 45, "a page that can't answer held the run up for {took} s: {out}");
+    // A browser that is gone isn't a page that hangs.
+    if cfg!(target_os = "linux") {
+        let test = format!("base http://{site}\n\nscenario \"x\"\n  goto /\n  cdp Browser.crash\n");
+        std::fs::write(dir.join("gone.bt"), test).unwrap();
+        let (_, out) = bitti_in(&dir, &["run", "gone.bt"], &[]);
+        assert!(out.contains("the browser is gone (") && !out.contains("note:") && !out.contains("`quit`"), "{out}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn lint_and_list_need_no_browser() {
     let (code, out) = bitti(&["lint", "examples"]);

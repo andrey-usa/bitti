@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Built on navigera 0.23.0. Two kinds of steps that did nothing and passed
+  are errors now: `fill` on a checkbox or a button, and `upload` of two
+  files to a field that takes one.
+- `set locale` also sets the language that a page and its site see. It
+  changed number and date formats only.
+- The `note:` under a failure says when the page is to blame: it didn't open,
+  its site is silent or answered with an error such as 500, or its script
+  threw an error or hangs.
+- Messages no longer advise steps that a `.bt` file can't have, such as
+  `click 12` or `quit`.
 - The docs are written anew: a short page for each task, and a reference
   that names every option, step and check. Each example is run in CI and has
   to print what its page says.
@@ -51,6 +61,24 @@ All notable changes to this project are documented here. The format follows
   looked only beside the test, and the file is saved where the run started.
 - `if json schema user.json` and `handoff until js --file ready.js` look for
   the file beside the test, as all other steps do.
+- `goto` to a page that breaks off halfway fails at once. It waited 35
+  seconds.
+- When the page can't answer, because its site is silent or its script hangs,
+  a failed step is reported up to 55 seconds sooner, and with the page's
+  address. The address was missing.
+- `reload`, `back`, `forward` and `tab-new` keep to their `--timeout-ms`. They
+  waited up to 35 seconds, whatever it said.
+- A `route` also answers the first requests of a tab that a link opens. They
+  went to the real server.
+- After `state load`, a sign-out holds. The next page was signed in again.
+- `state save` keeps the `localStorage` of every site the scenario has been
+  on. It kept that of the open tabs only.
+- `set credentials` with a wrong password sends it to the site once. It went
+  out some 30 times, enough to lock an account.
+- Behind a proxy that wants a login, pages open. The login comes from the
+  proxy's address, as in `http_proxy=http://ada:secret@proxy.example.com:3128`.
+- In a container without a locale, `upload` takes a file whose name has an
+  accent or isn't in Latin letters. The page got no file.
 
 ## [0.8.0] - 2026-12-23
 
