@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-27
+
+### Changed
+
+- Built on navigera 0.23.1. The first click after typing waits for what it
+  does, as any other click does.
+
 ### Fixed
 
 - `expect no errors` could pass although the page had just failed: right
