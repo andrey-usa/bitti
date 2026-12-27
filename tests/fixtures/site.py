@@ -265,6 +265,11 @@ class Server(ThreadingHTTPServer):
     about 35 s, paid at every start.
     """
 
+    # Connections that wait to be accepted: 5 unless said. Browsers of several
+    # workers open more at once, and Windows then refuses one, where Linux makes
+    # it wait a second.
+    request_queue_size = 128
+
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
