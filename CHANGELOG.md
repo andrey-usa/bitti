@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-27
+
+### Changed
+
+- Built on navigera 0.23.2. Scenarios run as before. In a browser that
+  chromedriver runs, `bitti navigera network` lists the page that a redirect
+  led to. It could be missing.
+
+### Fixed
+
+- Installed from npm in the first minutes after a release, bitti could be
+  missing its binary, and every command said `no prebuilt binary`. npm had
+  served `@getbitti/bitti` before the package for your system.
+  `@getbitti/bitti` is published last now, once npm serves the others.
+
 ## [0.9.1] - 2026-12-27
 
 ### Changed
