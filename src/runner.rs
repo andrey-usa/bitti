@@ -1740,7 +1740,7 @@ impl Runner {
                 return Ok(());
             }
             // A page's error stays in the list: another look can't pass.
-            if Instant::now() >= deadline || matches!(e.subject, Subject::Errors) {
+            if Instant::now() >= deadline || (matches!(e.subject, Subject::Errors) && actual != TOO_BUSY) {
                 return Err(describe(e, &value, &actual, limit));
             }
             // The DOM subjects navigera can watch in the page: after the
@@ -2611,12 +2611,17 @@ impl Runner {
                 }
             }
             Subject::Errors => {
-                let v = self.command(&["errors".into(), "--json".into()])?;
-                let list = v.as_array().cloned().unwrap_or_default();
-                (
-                    list.is_empty(),
-                    if list.is_empty() { "none".into() } else { serde_json::to_string(&list).unwrap_or_default() },
-                )
+                let outcome = self.outcome(&["errors".into(), "--json".into()])?;
+                self.threw = self.threw.take().or_else(|| threw(&outcome));
+                let list = outcome.result.as_array().cloned().unwrap_or_default();
+                // An empty list of a page too busy to answer is neither yes
+                // nor no: the check looks again.
+                let unknown = list.is_empty() && outcome.notes.iter().any(|n| n.starts_with("the page is too busy"));
+                match (unknown, list.is_empty()) {
+                    (true, _) => (e.negate, TOO_BUSY.into()),
+                    (_, true) => (true, "none".into()),
+                    _ => (false, serde_json::to_string(&list).unwrap_or_default()),
+                }
             }
             Subject::Target { flags, prop } => {
                 let flags = scope.words(flags)?;
@@ -2926,6 +2931,7 @@ fn describe(e: &Expect, value: &str, actual: &str, limit: Duration) -> String {
     let seen = match (&e.subject, seen.as_str()) {
         (Subject::Text { .. }, "absent") => "it isn't on the page".to_string(),
         (Subject::Text { .. }, "present") => "it is still on the page".to_string(),
+        (Subject::Errors, TOO_BUSY) => TOO_BUSY.to_string(),
         _ if more > 0 => format!("saw {seen:?} ({more} more characters; a `print` step shows a value whole)"),
         _ => format!("saw {seen:?}"),
     };
@@ -2987,6 +2993,9 @@ pub fn browser_failed(e: &str) -> String {
 /// What one look at the page may take, for a check whose time is up and for
 /// the report of a step that failed.
 const LOOK: Duration = Duration::from_secs(5);
+
+/// What `expect no errors` saw on a page that was too busy to answer.
+const TOO_BUSY: &str = "the page was too busy to say";
 
 /// The error that the page's script threw while a command ran, if any.
 fn threw(outcome: &Outcome) -> Option<String> {

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `expect no errors` could pass although the page had just failed: right
+  after typing and a click, when the page's script ran for more than a tenth
+  of a second or failed a moment later. The click waits for what it does now,
+  and the check for the page to answer. It says so when the page stays too
+  busy.
+
 ## [0.9.0] - 2026-12-26
 
 ### Changed

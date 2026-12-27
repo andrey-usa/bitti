@@ -2399,6 +2399,28 @@ fn an_error_right_after_typing_fails_the_test() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A page that is busy for seconds can't say yet whether it failed: the
+/// check looks again until it can.
+#[test]
+fn no_errors_waits_for_a_busy_page() {
+    let Some(_turn) = chrome() else { return };
+    let dir = own_dir("busy-error");
+    let steps = |then: &str| {
+        let busy = format!("const t = Date.now() + 2500; while (Date.now() < t); {then}");
+        let page = format!(
+            "data:text/html,<input aria-label=Name><button onclick=\"setTimeout(() => {{ {busy} }})\">Save</button>"
+        );
+        format!("scenario \"save\"\n  goto '{page}'\n  type a --label Name\n  click Save\n  expect no errors\n")
+    };
+    std::fs::write(dir.join("fails.bt"), steps("throw Error(1234)")).unwrap();
+    std::fs::write(dir.join("works.bt"), steps("document.title = 1")).unwrap();
+    let (code, out) = bitti_in(&dir, &["run", "fails.bt"], &[]);
+    assert!(code == 1 && out.contains("line 5: expect no errors") && out.contains("Error: 1234"), "{out}");
+    let (code, out) = bitti_in(&dir, &["run", "works.bt"], &[]);
+    assert_eq!(code, 0, "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `--scenario-timeout-ms`: a scenario's steps stop when its time is up,
 /// a step's own `--timeout-ms` included; `@slow` gets three times as long.
 #[test]
