@@ -899,16 +899,12 @@ impl Runner {
             self.look(&["cdp", "Page.stopLoading"]);
         }
         let part = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let mut at = self.look(&["url"]).map(|v| (part(&v, "url"), part(&v, "title")));
-        let mut hangs = at.as_ref().is_some_and(|(url, _)| url.is_empty());
+        // A page that hangs doesn't say where it is, but the browser knows,
+        // unless it is gone.
+        let at = self.look(&["url"]).map(|v| (part(&v, "url"), part(&v, "title")));
+        let hangs = at.is_some() && self.driver.as_ref().is_some_and(|d| d.session().hangs().is_some());
         let mut screenshot = None;
-        if hangs {
-            // The browser knows the address all the same, unless it is gone.
-            let known = self.look(&["cdp", "Target.getTargetInfo"]);
-            let known = known.as_ref().and_then(|v| v.pointer("/result/targetInfo"));
-            at = known.map(|v| (part(v, "url"), part(v, "title")));
-            hangs = at.is_some();
-        } else {
+        if !hangs {
             let shot = self.evidence_dir(suite, label).join("screenshot.png");
             if std::fs::create_dir_all(shot.parent().unwrap_or(Path::new("."))).is_ok() {
                 screenshot = self.look(&["screenshot", "--path", &shot.display().to_string()]).map(|_| shot);

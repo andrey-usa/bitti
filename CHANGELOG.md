@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- After a click on a link to a site that doesn't answer, a `get` or `is` with
+  its own `--timeout-ms` took 72 seconds to fail. It ends at its limit now,
+  and the report names the site.
+
 ## [0.9.2] - 2026-12-27
 
 ### Changed
