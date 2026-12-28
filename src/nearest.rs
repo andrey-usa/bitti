@@ -336,6 +336,9 @@ pub const IDS_JS: &str = r#"(q) => {
 /// looked for but its place: someone has to look at the page first.
 pub const CLOSE: f64 = 0.35;
 
+/// What a page never shows, as `IDS_JS` names it.
+const UNSEEN: &[&str] = &["script", "style", "template", "noscript", "meta", "hidden"];
+
 /// The ids that `IDS_JS` found, by how alike they are to the one that is
 /// gone, as `rank` gives its candidates: those that are close, and the others.
 /// A new id can be another word altogether (`#go`, now `#submit`), so of the
@@ -366,8 +369,10 @@ pub fn by_id(found: &Value, want: &Wanted, named: impl Fn(&str) -> bool) -> [Vec
             score = score.min(CLOSE - 0.01);
         }
         // A page has many ids for a step that reads: only those that no test names.
-        let taken = score < CLOSE && named(word("now"));
-        if score < CLOSE && hidden || taken && !want.acts {
+        // One that is hidden may be a message that has gone again by now.
+        let far = score < CLOSE;
+        let taken = far && named(word("now"));
+        if far && hidden && (want.acts || UNSEEN.contains(&role)) || taken && !want.acts {
             continue;
         }
         let locator = match f["testid"].as_str() {
@@ -376,7 +381,7 @@ pub fn by_id(found: &Value, want: &Wanted, named: impl Fn(&str) -> bool) -> [Vec
         };
         let name = word("name");
         let element = if name.is_empty() { role.to_string() } else { format!("{role} {}", quote(name)) };
-        out.push((idle, taken, (element, locator, score.clamp(0.0, 1.0))));
+        out.push((idle || far && hidden, taken, (element, locator, score.clamp(0.0, 1.0))));
     }
     out.sort_by(|(i, a, x), (j, b, y)| {
         (i, a).cmp(&(j, b)).then(y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal))
@@ -526,7 +531,11 @@ mod tests {
         let [_, far] = by_id(&found("term", &page), &acting(&words("fill --selector #term x")), named);
         assert_eq!(locators(&far), ["--selector #q"]);
         let [_, far] = by_id(&found("sum", &page), &acting(&words("--selector #sum")), named);
-        assert_eq!(locators(&far), ["--selector #submit", "--selector #q", "--selector #total"]);
+        // A hidden one last: a message can be gone again when the check gives up.
+        assert_eq!(locators(&far), ["--selector #submit", "--selector #q", "--selector #total", "--selector #old"]);
+        let page = [("data", "script", false), ("skip", "link", false)];
+        let [_, far] = by_id(&found("sum", &page), &acting(&words("--selector #sum")), named);
+        assert_eq!(locators(&far), ["--selector #skip"]);
         // Another number is another row, however alike the ids are.
         let page = [("add-41", "button", true), ("add-row-40", "button", true)];
         let [near, far] = by_id(&found("add-40", &page), &acting(&words("click --selector #add-40")), named);
