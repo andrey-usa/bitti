@@ -75,6 +75,9 @@ expect not --selector .toast visible
   checked unchecked focused editable empty`. `count` takes one `--selector`
   and no other target (`--selector '[data-testid="row"]' count is 3`).
   `not` negates any.
+- `expect not` and `hidden` also pass when the element was never there (its id
+  was renamed). Check first that it is there, then act, then check that it is
+  gone. `lint` has a note for an id that no other step needs.
 - `text "…"` is visible text anywhere on the page.
 - `js --file check.js` runs a script beside the `.bt`: an expression, or
   a body that `return`s. It holds on a true value, or

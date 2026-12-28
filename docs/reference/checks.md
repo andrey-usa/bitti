@@ -20,7 +20,7 @@ A check is a step that starts with `expect`. It waits until it holds, up to 5 se
 
 ## For any check
 
-- `expect not …` turns it around.
+- `expect not …` turns it around. It also passes when there is no such element, so [check first that it is there](../concepts/waiting.md#checks-that-something-is-gone).
 - `--timeout-ms 20000` gives it another limit.
 - `--soft` notes a failure and goes on. The scenario fails at its end, with all of them.
 

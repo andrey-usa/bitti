@@ -70,6 +70,8 @@ For a step with `--selector "#go"` or `--testid go`, bitti looks at the ids that
       fix: none is close; look at the page, then bitti fix tests/order.bt:3 --use <n>
 ```
 
+A check that something is gone doesn't fail after a rename, so `fix` never sees it. [Check first that it is there](../concepts/waiting.md#checks-that-something-is-gone).
+
 ## Look at every step
 
 `--trace on-failure` keeps the page as it was after each step, with its console messages and requests. `bitti trace` shows them:

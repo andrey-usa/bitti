@@ -13,6 +13,11 @@ All notable changes to this project are documented here. The format follows
   the list has the page's new id, for `visible`, `count` and `wait` too. If the
   two ids have nothing in common, the ids that no test uses yet come first, and
   bitti asks you to look at the page before you take one.
+- `lint` has a note for a check that can't notice a renamed id. A check such as
+  `expect not --selector "#toast" visible` also passes when the page never has a
+  `#toast`. The note comes when no other step needs that id; `lint` still ends
+  with 0. [The docs](docs/concepts/waiting.md#checks-that-something-is-gone) say
+  what to write instead.
 
 ### Fixed
 

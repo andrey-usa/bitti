@@ -24,6 +24,8 @@ It finds misspelled steps, missing flows and unknown variables in a moment, with
 
 It ends with 2 when a test has a mistake. An unknown variable is only a warning, because the run may set it. So is a missing file, because a step before may make it.
 
+It has a note for a check that can't notice a renamed id, such as `expect not --selector "#toast" visible` when no other step needs `#toast`. [Checks that something is gone](../concepts/waiting.md#checks-that-something-is-gone) says what to write instead.
+
 ## bitti list
 
 `bitti list tests` prints each scenario with its file, line and tags. It takes `--grep`, `--tag` and `--shard` as `run` does, so you can see what they pick.

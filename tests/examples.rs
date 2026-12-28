@@ -348,6 +348,37 @@ fn lint_and_list_need_no_browser() {
     assert!(out.contains(":2: refs (12) change between runs"), "{out}");
 }
 
+/// A check that an element is gone, on an id that no step needs to be there,
+/// passes on after the id is renamed.
+#[test]
+fn lint_notes_a_check_that_passes_without_its_element() {
+    let dir = own_dir("lint-gone");
+    let lint = |path: &str| bitti_in(&dir, &["lint", path], &[]);
+    let gone = "scenario \"Closed\"\n  goto /\n  expect not --testid toast visible\n";
+    std::fs::write(dir.join("a.bt"), gone).unwrap();
+    let note = "note: a.bt:3: this passes even if there is never a --testid toast, and no other step would fail. \
+                Check first that it is there\nok: 1 file, 1 scenario, 1 note\n";
+    assert_eq!(lint("a.bt"), (0, note.to_string()));
+    // A test beside it needs the id, whether lint was given that one or not.
+    let shown = "scenario \"Shown\"\n  goto /\n  expect --testid toast visible\n";
+    std::fs::write(dir.join("b.bt"), shown).unwrap();
+    assert_eq!(lint("a.bt"), (0, "ok: 1 file, 1 scenario\n".into()));
+    assert_eq!(lint("."), (0, "ok: 2 files, 2 scenarios\n".into()));
+    // One that can't fail for want of it doesn't count, and one that can't be read is left alone.
+    std::fs::write(dir.join("b.bt"), shown.replace("expect", "optional click").replace(" visible", "")).unwrap();
+    std::fs::write(dir.join("c.bt"), "scenario \"Bad\"\n  click --testid toast \"oops\n").unwrap();
+    assert_eq!(lint("a.bt"), (0, note.to_string()));
+    // A flow that two files share is named once.
+    std::fs::write(dir.join("c.bt"), "flow closed\n  expect --selector \"#menu\" hidden\n").unwrap();
+    let uses = "use c.bt\nscenario \"One\"\n  goto /\n  run closed\n";
+    std::fs::write(dir.join("a.bt"), uses).unwrap();
+    std::fs::write(dir.join("b.bt"), uses).unwrap();
+    let (code, out) = lint(".");
+    assert_eq!((code, out.matches("c.bt:2: this passes even if there is never a #menu").count()), (0, 1), "{out}");
+    assert!(out.ends_with(", 1 note\n"), "{out}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// A file that a step reads and that isn't there is a warning with its line:
 /// a step before may make it. What `state save` writes is known to come.
 #[test]

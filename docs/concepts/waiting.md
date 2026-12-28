@@ -57,6 +57,18 @@ A longer limit costs nothing while the tests pass.
   expect no text "Saving…"
 ```
 
+It also passes if the thing was *never* there, for example because its id has a new name. So check first that it is there, then that it is gone:
+
+```bt
+  expect --selector "#cookie" visible
+  click --text "Accept all"
+  expect not --selector "#cookie" visible
+```
+
+After a rename, the first check fails, and [`bitti fix`](../guides/fix-a-test.md#when-an-id-was-renamed) shows you the new id. `bitti lint` has a note for each check that would pass without its id, if no other step needs that id.
+
+Something that only flashes by, such as a spinner, may be gone before you can check it. Check for what comes after it instead.
+
 ## When you must wait yourself
 
 - `wait --text "Ready"` waits for a text, as `expect` does, but isn't a check.

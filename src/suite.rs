@@ -639,16 +639,20 @@ pub fn needs_browser(suite: &Suite, steps: &[Step]) -> bool {
 }
 
 impl Suite {
-    /// The text of the test files beside this one and of those it uses.
-    pub fn neighbours(&self) -> String {
+    /// The test files beside this one, itself too, and those it uses.
+    pub fn beside(&self) -> Vec<PathBuf> {
         let dir = self.file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let beside = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
         beside
             .chain(self.uses.iter().map(|(_, p)| p.clone()))
             .filter(|p| p.extension().is_some_and(|e| e == "bt" || e == "feature"))
-            .filter_map(|p| std::fs::read_to_string(p).ok())
-            .collect::<Vec<_>>()
-            .join("\n")
+            .collect()
+    }
+
+    /// The text of the test files beside this one and of those it uses.
+    pub fn neighbours(&self) -> String {
+        let read = self.beside().into_iter().filter_map(|p| std::fs::read_to_string(p).ok());
+        read.collect::<Vec<_>>().join("\n")
     }
 
     /// Whether this scenario (with the file's `before each` and `after
@@ -1384,11 +1388,7 @@ pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
             look(under(&st.action), bt, out);
         }
     }
-    let scenarios = suite.scenarios.iter().map(|sc| (&sc.steps, &suite.file));
-    let hooks = [&suite.before_all, &suite.before_each, &suite.after_each, &suite.after_all];
-    let shared = suite.flows.values().map(|f| (&f.steps, &f.file));
-    let auths = suite.auths.values().map(|a| (&a.steps, &a.file));
-    let all: Vec<_> = hooks.map(|s| (s, &suite.file)).into_iter().chain(scenarios).chain(shared).chain(auths).collect();
+    let all = step_lists(suite);
     let mut out = Vec::new();
     all.iter().for_each(|(steps, bt)| look(steps, bt, &mut out));
     if !out.is_empty() {
@@ -1399,8 +1399,18 @@ pub fn missing_files(suite: &Suite) -> Vec<(PathBuf, usize, String)> {
     out
 }
 
+/// Every list of steps that a suite has, the flows it shares too, and the
+/// file each is in.
+pub fn step_lists(suite: &Suite) -> Vec<(&Vec<Step>, &PathBuf)> {
+    let scenarios = suite.scenarios.iter().map(|sc| (&sc.steps, &suite.file));
+    let hooks = [&suite.before_all, &suite.before_each, &suite.after_each, &suite.after_all];
+    let shared = suite.flows.values().map(|f| (&f.steps, &f.file));
+    let auths = suite.auths.values().map(|a| (&a.steps, &a.file));
+    hooks.map(|s| (s, &suite.file)).into_iter().chain(scenarios).chain(shared).chain(auths).collect()
+}
+
 /// The steps indented under this one.
-fn under(action: &Action) -> &[Step] {
+pub fn under(action: &Action) -> &[Step] {
     match action {
         Action::If { steps, .. }
         | Action::Exec { steps, .. }

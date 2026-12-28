@@ -12,6 +12,7 @@ mod expect;
 mod fix;
 mod from_session;
 mod gherkin;
+mod gone;
 use navigera::http;
 mod mcp;
 mod merge;
@@ -184,7 +185,9 @@ fn help_for(cmd: &str) -> Option<String> {
         }
         "lint" => "usage: bitti lint [<file|dir>...] [--var <name=value>] [--secrets <file>]\n\n\
                    Checks .bt and .feature files without a browser: syntax, unknown steps,\n\
-                   and variables nothing sets (warnings: the run's environment may set them).\n"
+                   and variables nothing sets (warnings: the run's environment may set them).\n\
+                   Notes a check that an element is gone when it also passes if the element\n\
+                   was never there, and no other step needs its id.\n"
             .to_string(),
         "list" => "usage: bitti list [<file|dir>...] [--grep <text>] [--tag <tag>]\n\
                    \x20                     [--shard <i/n>]\n\n\
@@ -757,8 +760,20 @@ fn main() -> ExitCode {
                 for (bt, line, path) in &missing {
                     println!("warning: {}:{line}: there is no {path} (yet, if a step before makes it)", bt.display());
                 }
+                let notes = gone::notes(&suites);
+                for (bt, line, id) in &notes {
+                    println!(
+                        "note: {}:{line}: this passes even if there is never a {id}, and no other step would fail. \
+                         Check first that it is there",
+                        bt.display()
+                    );
+                }
                 let n: usize = suites.iter().map(|s| s.scenarios.len()).sum();
-                let w = if warnings > 0 { format!(", {}", counted(warnings, "warning")) } else { String::new() };
+                let w: String = [(warnings, "warning"), (notes.len(), "note")]
+                    .iter()
+                    .filter(|(n, _)| *n > 0)
+                    .map(|(n, what)| format!(", {}", counted(*n, what)))
+                    .collect();
                 println!("ok: {}, {}{w}", counted(suites.len(), "file"), counted(n, "scenario"));
                 ExitCode::SUCCESS
             }

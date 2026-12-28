@@ -5,6 +5,7 @@
 
 scenario "Committing only after the toast dismisses"
   goto ${GAUNTLET_URL:-http://127.0.0.1:18201}/toast-cover --wait commit
+  expect --selector "#toast" visible
   expect not --selector "#toast" visible
   click --selector "#go"
   expect --selector "#out" text is "submitted"

@@ -58,7 +58,7 @@ fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "bitti_lint",
-            "description": "Check .bt/.feature files without a browser: syntax, unknown steps, variables nothing sets.",
+            "description": "Check .bt/.feature files without a browser: syntax, unknown steps, variables nothing sets, and checks that something is gone which also pass if it was never there.",
             "inputSchema": {"type": "object", "properties": {"paths": paths}},
         }),
         json!({
