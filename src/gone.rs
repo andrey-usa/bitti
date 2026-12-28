@@ -4,6 +4,7 @@
 //! that would fail names the id.
 
 use std::collections::{BTreeSet, HashSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::expect::{Expect, Matcher, Prop, Subject};
@@ -12,41 +13,70 @@ use crate::suite::{step_lists, under, Action, Step, Suite};
 /// (file, line, id as written) of every such check, in order.
 pub fn notes(suites: &[Suite]) -> Vec<(PathBuf, usize, String)> {
     let mut found = Vec::new();
-    for s in suites {
-        step_lists(s).iter().for_each(|(steps, file)| checks(steps, file, &mut found));
-    }
+    let lists = once(suites);
+    lists.iter().for_each(|(steps, file)| checks(steps, file, &mut found));
     // Most suites have none, and then the rest costs nothing.
     if found.is_empty() {
         return Vec::new();
     }
     let mut needed = HashSet::new();
-    let mut shared = HashSet::new();
-    for s in suites {
-        need(s, &mut shared, &mut needed);
-    }
+    need(suites, &lists, &mut needed);
     found.retain(|(.., word)| !needed.contains(word));
-    // `lint one.bt`: the tests beside it may need the id.
     if !found.is_empty() {
-        let full = |p: &Path| std::path::absolute(p).unwrap_or(p.to_path_buf());
-        let read: HashSet<PathBuf> = suites.iter().map(|s| full(&s.file)).collect();
-        let beside: BTreeSet<PathBuf> = suites.iter().flat_map(|s| s.beside()).map(|p| full(&p)).collect();
-        for path in beside.difference(&read.iter().cloned().collect()) {
-            let Ok(text) = std::fs::read_to_string(path) else { continue };
-            let parsed = match path.extension().is_some_and(|e| e == "feature") {
-                true => crate::gherkin::parse(path, &text),
-                false => crate::suite::parse(path, &text),
-            };
-            if let Ok(s) = parsed {
-                need(&s, &mut shared, &mut needed);
-            }
-        }
+        let beside = beside(suites);
+        need(&beside, &once(&beside), &mut needed);
         found.retain(|(.., word)| !needed.contains(word));
     }
     let mut out: Vec<_> = found.into_iter().map(|(file, line, id, _)| (file, line, id)).collect();
-    // Every suite has its own copy of the flows it shares.
     out.sort();
     out.dedup();
     out
+}
+
+/// Every list of steps in the suites, once: each suite has its own copy of the
+/// flows it shares, and files times flows would grow with the square.
+fn once(suites: &[Suite]) -> Vec<(&Vec<Step>, &PathBuf)> {
+    let mut read: HashSet<&OsStr> = HashSet::new();
+    let mut out = Vec::new();
+    for suite in suites {
+        // The files of this suite's steps, and whether to take them.
+        let mut files: Vec<(&OsStr, bool)> = vec![(suite.file.as_os_str(), true)];
+        for (steps, file) in step_lists(suite) {
+            let name = file.as_os_str();
+            let known = files.iter().find(|(f, _)| *f == name).map(|(_, take)| *take);
+            let take = known.unwrap_or_else(|| {
+                files.push((name, !read.contains(name)));
+                !read.contains(name)
+            });
+            if take {
+                out.push((steps, file));
+            }
+        }
+        read.extend(files.into_iter().map(|(f, _)| f));
+    }
+    out
+}
+
+/// The test files beside these that weren't given, as in `lint one.bt`: a test
+/// in them may need the id. One that can't be read is left out.
+fn beside(suites: &[Suite]) -> Vec<Suite> {
+    let full = |p: &Path| std::path::absolute(p).unwrap_or(p.to_path_buf());
+    let mut dirs = HashSet::new();
+    let mut paths: BTreeSet<PathBuf> =
+        suites.iter().filter(|s| dirs.insert(s.file.parent())).flat_map(Suite::beside).collect();
+    paths.extend(suites.iter().flat_map(|s| s.uses.iter().map(|(_, p)| p.clone())));
+    let mut paths: BTreeSet<PathBuf> = paths.iter().map(|p| full(p)).collect();
+    suites.iter().for_each(|s| {
+        paths.remove(&full(&s.file));
+    });
+    let read = |path: &PathBuf| {
+        let text = std::fs::read_to_string(path).ok()?;
+        match path.extension().is_some_and(|e| e == "feature") {
+            true => crate::gherkin::parse(path, &text).ok(),
+            false => crate::suite::parse(path, &text).ok(),
+        }
+    };
+    paths.iter().filter_map(read).collect()
 }
 
 /// Whether a check of an element holds when there is no such element. `None`
@@ -133,24 +163,14 @@ fn in_id(c: char) -> bool {
     c.is_alphanumeric() || c == '-' || c == '_'
 }
 
-/// The ids that a suite's tests need: named by a step that fails without them.
-/// `shared` keeps the files whose flows were read, since each suite that uses
-/// them has a copy.
-fn need(suite: &Suite, shared: &mut HashSet<PathBuf>, out: &mut HashSet<String>) {
-    let mut seen = HashSet::new();
-    for (steps, file) in step_lists(suite) {
-        if *file != suite.file {
-            if shared.contains(file) {
-                continue;
-            }
-            seen.insert(file.clone());
-        }
-        needed_by(steps, &mut Vec::new(), out);
+/// The ids that the tests need: named by a step that fails without them, or
+/// given to a flow or by a data row.
+fn need(suites: &[Suite], lists: &[(&Vec<Step>, &PathBuf)], out: &mut HashSet<String>) {
+    lists.iter().for_each(|(steps, _)| needed_by(steps, &mut Vec::new(), out));
+    for s in suites {
+        let vars = s.vars.values().chain(s.scenarios.iter().flat_map(|sc| sc.vars.values()));
+        out.extend(vars.filter_map(|v| bare(v)));
     }
-    shared.extend(seen);
-    // An id that a flow or a data row is given.
-    let vars = suite.vars.values().chain(suite.scenarios.iter().flat_map(|s| s.vars.values()));
-    out.extend(vars.filter_map(|v| bare(v)));
 }
 
 fn bare(word: &str) -> Option<String> {
