@@ -6,8 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-28
+
+### Changed
+
+- Built on navigera 0.23.3.
+
 ### Fixed
 
+- `goto` failed after 35 seconds when a part of the page was behind a name and
+  a password, such as a picture or a frame. Chrome waited for a login in a
+  window that nobody sees. The page opens without that part now.
 - After a click on a link to a site that doesn't answer, a `get` or `is` with
   its own `--timeout-ms` took 72 seconds to fail. It ends at its limit now,
   and the report names the site.
