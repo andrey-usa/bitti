@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `fix` finds an element whose id was renamed. A step with `--selector "#id"`
+  had no suggestions at all, and a `--testid` was compared with names only. Now
+  the list has the page's new id, for `visible`, `count` and `wait` too. If the
+  two ids have nothing in common, the ids that no test uses yet come first, and
+  bitti asks you to look at the page before you take one.
+
+### Fixed
+
+- `fix --all` could point a step at another element, and the test then passed
+  over a real defect: with the Add button gone, a click on "Add to cart" became
+  a click on the link "Cart". It leaves a step alone now, and says why, when the
+  suggestion could make it a different test. [The guide](docs/guides/fix-a-test.md#take-a-suggestion)
+  has the rules. The same goes for `all` in the MCP tool `bitti_fix`. `--use`
+  still takes any suggestion.
+- The skill said that any target has a `count`. It takes one `--selector`.
+
 ## [0.9.3] - 2026-12-28
 
 ### Changed

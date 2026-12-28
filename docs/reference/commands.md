@@ -53,7 +53,7 @@ bitti record http://localhost:3000 --out tests/order.bt
 |---|---|
 | `bitti fix` | Lists what the last run suggests |
 | `bitti fix tests/cart.bt:5` | Puts the first suggestion into line 5. `--use 2` takes the second |
-| `bitti fix --all` | Does it for every failing step with a good suggestion. `--min 0.8` says how good |
+| `bitti fix --all` | Does it for every failing step with a good suggestion. `--min 0.8` says how good. [Some steps](../guides/fix-a-test.md#take-a-suggestion) it leaves to you |
 
 ## bitti trace
 

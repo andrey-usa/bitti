@@ -47,7 +47,28 @@ PASS  tests/cart.bt:3  A product goes into the cart  (399 ms)
 | `bitti fix tests/cart.bt:5 --use 2` | Takes the second suggestion |
 | `bitti fix --all` | Repairs each failing step whose first suggestion scores 0.6 or more; `--min 0.8` asks for more |
 
-It changes only how the step names its element. When something else covers the button, such as a cookie banner, it puts a step in front that closes it.
+`--all` puts in what nobody has looked at. So it leaves a step alone, and says why, when the suggestion could make it a different test:
+
+- The step is an `expect`.
+- The step asks for a role, and the suggestion has another role or another number.
+- The suggestion could be the same button of another row ("Add Widget to cart" for "Add Hinge to cart"), or it is one of several that fit.
+- The step has no `--role`, and the words of the new name are not the same. The same goes for an id: `cartCount` becomes `cart-count`, but not `basket-count`.
+- The step has a `--near`, a `--nth` or a `${variable}`, which the suggestion would drop.
+
+The element may be missing because the page is broken. Look at the page first, then take the suggestion with `--use` if it is right.
+
+`fix` changes only how the step names its element. When something else covers the button, such as a cookie banner, it puts a step in front that closes it.
+
+### When an id was renamed
+
+For a step with `--selector "#go"` or `--testid go`, bitti looks at the ids that the page has now. The new one can be another word altogether. Then nothing is close, and the list starts with ids that your tests don't use yet:
+
+```text
+      nearest on the page:
+        1. button "Send"   --selector #submit   0.00
+        2. link "Home"     --selector #home     0.00
+      fix: none is close; look at the page, then bitti fix tests/order.bt:3 --use <n>
+```
 
 ## Look at every step
 

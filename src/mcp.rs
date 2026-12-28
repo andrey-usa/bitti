@@ -71,8 +71,8 @@ fn tools() -> Vec<Value> {
             "description": "Put a suggestion from the last run into the failing step (only its locator changes): `at` file:line with `use` (1 = the nearest), or `all` with `min` (0..1). With neither, lists what there is.",
             "inputSchema": {"type": "object", "properties": {
                 "at": {"type": "string", "description": "file:line of the failing step"},
-                "use": {"type": "integer", "minimum": 1, "description": "which suggestion to put in, 1 = the nearest (default 1)"},
-                "all": {"type": "boolean", "description": "fix every failing step with its first suggestion"},
+                "use": {"type": "integer", "minimum": 1, "description": "which suggestion to put in, 1 = the nearest (default 1, if it is close)"},
+                "all": {"type": "boolean", "description": "fix every failing step with its first suggestion, but leave (and say why) one that could become a different test: look at the page, then use `at` and `use` for those"},
                 "min": {"type": "number", "minimum": 0, "maximum": 1, "description": "with all: the least score a suggestion needs (default 0.6)"},
             }},
         }),

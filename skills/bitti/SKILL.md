@@ -71,8 +71,10 @@ expect not --selector .toast visible
 
 - Comparisons: `is`, `contains`, `starts-with`, `ends-with`, `matches` (a
   regex, best in single quotes), `>`, `>=`, `<`, `<=`. An element's `text`,
-  `value`, `attr <name>` or `count`, or a state: `visible hidden enabled
-  disabled checked unchecked focused editable empty`. `not` negates any.
+  `value` or `attr <name>`, or a state: `visible hidden enabled disabled
+  checked unchecked focused editable empty`. `count` takes one `--selector`
+  and no other target (`--selector '[data-testid="row"]' count is 3`).
+  `not` negates any.
 - `text "…"` is visible text anywhere on the page.
 - `js --file check.js` runs a script beside the `.bt`: an expression, or
   a body that `return`s. It holds on a true value, or

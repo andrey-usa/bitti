@@ -2,7 +2,8 @@
 //! locators the step could use instead. Ranked from navigera's `ax` tree by
 //! how alike the names are (letter pairs in common), whether the role is the
 //! one asked for or one the step can act on, and whether the page has it
-//! once. No model involved.
+//! once. A step that goes by an id or a test id gets the ids that the page has
+//! instead (`by_id`). No model involved.
 
 use serde_json::Value;
 
@@ -15,6 +16,8 @@ pub struct Wanted {
     pub acts: bool,
     /// The roles such a step can act on; empty: any.
     pub fits: &'static [&'static str],
+    /// The name is the words of an id: a name with another number is another row.
+    pub from_id: bool,
     /// The step clicks: a field is a poor guess for the words on a button.
     pub clicks: bool,
 }
@@ -33,24 +36,79 @@ fn fits(op: &str) -> &'static [&'static str] {
     }
 }
 
-/// The `--role/--name/--text/--label/--placeholder/--testid` a step gave.
-pub fn wanted(words: &[String]) -> Option<Wanted> {
+/// What a step does with its element, whatever it goes by.
+pub fn acting(words: &[String]) -> Wanted {
     let op = words.first().map(String::as_str).unwrap_or("");
     // An `expect` comes as its target's flags, with no word before them.
     let acts = !op.starts_with("--") && !matches!(op, "get" | "is" | "wait" | "ax" | "screenshot");
-    let clicks = matches!(op, "click" | "dblclick");
-    let mut w = Wanted { acts, fits: fits(op), clicks, ..Wanted::default() };
+    Wanted { acts, fits: fits(op), clicks: matches!(op, "click" | "dblclick"), ..Wanted::default() }
+}
+
+/// The `--role/--name/--text/--label/--placeholder` a step gave, or the words
+/// of its id.
+pub fn wanted(words: &[String]) -> Option<Wanted> {
+    let mut w = acting(words);
     let mut i = 0;
     while i + 1 < words.len() {
         let v = words[i + 1].clone();
         match words[i].as_str() {
             "--role" => w.role = Some(v.to_lowercase()),
-            "--name" | "--text" | "--label" | "--placeholder" | "--testid" if w.name.is_none() => w.name = Some(v),
+            "--name" | "--text" | "--label" | "--placeholder" if w.name.is_none() => w.name = Some(v),
+            flag if w.name.is_none() => {
+                w.name = id_words(flag, &v);
+                w.from_id = w.name.is_some();
+            }
             _ => {}
         }
         i += 1;
     }
     (w.role.is_some() || w.name.is_some()).then_some(w)
+}
+
+/// The id or test id that names a step's element, as words a name can be
+/// compared with: `#add-to-cart` was hardly on anything but "Add to cart".
+/// Only of the element itself: the id in `#cart .remove` is its list's.
+fn id_words(flag: &str, value: &str) -> Option<String> {
+    let id = match flag {
+        "--testid" => value,
+        "--selector" => {
+            let last = value.rsplit([' ', '>', '+', '~']).next()?;
+            let id = last.split_once('#')?.1;
+            id.split(['.', ':', '[']).next()?
+        }
+        _ => return None,
+    };
+    Some(spaced(id)).filter(|w| !w.is_empty())
+}
+
+/// An id as words: `cartCount`, `cart-count` and `cart_count` are `cart count`.
+fn spaced(id: &str) -> String {
+    let mut out = String::new();
+    let mut last = ' ';
+    for c in id.chars() {
+        let apart = c.is_uppercase() && last.is_lowercase() || c.is_numeric() != last.is_numeric();
+        if !c.is_alphanumeric() || apart {
+            out.push(' ');
+        }
+        if c.is_alphanumeric() {
+            out.extend(c.to_lowercase());
+        }
+        last = c;
+    }
+    norm(&out)
+}
+
+/// The numbers in a name or an id, in their order.
+pub fn numbers(name: &str) -> Vec<&str> {
+    name.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).collect()
+}
+
+/// Whether two names or ids are the same words: only capitals, spaces and
+/// punctuation differ.
+pub fn same_words(a: &str, b: &str) -> bool {
+    let bare = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let (a, b) = (bare(a), bare(b));
+    a == b && !a.is_empty()
 }
 
 const NAMED_ROLES: &[&str] = &[
@@ -164,6 +222,7 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
             continue;
         }
         let mut score = match &want.name {
+            Some(w) if want.from_id && !numbers(name).is_empty() && numbers(w) != numbers(name) => 0.0,
             Some(w) => alike(w, name),
             None => 0.5,
         };
@@ -181,7 +240,7 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
         if want.acts && [true, false].iter().any(|tree| times.get(&(*tree, role, name)).is_some_and(|n| *n > 1)) {
             score -= 0.15;
         }
-        if score < 0.35 {
+        if score < CLOSE {
             continue;
         }
         let locator =
@@ -194,6 +253,147 @@ pub fn rank(ax: &Value, want: &Wanted, n: usize) -> Vec<(String, String, f64)> {
     out.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     out.truncate(n);
     out
+}
+
+/// What a step looks for by an id, for `IDS_JS`: its `--selector` or
+/// `--testid`, and the `--frame` it is in.
+pub fn ids(words: &[String]) -> Option<Value> {
+    let of = |flag: &str| words.iter().position(|w| w == flag).and_then(|i| words.get(i + 1));
+    let (selector, testid) = (of("--selector"), of("--testid"));
+    (selector.is_some_and(|s| s.contains(['#', '['])) || testid.is_some())
+        .then(|| serde_json::json!({"selector": selector, "testid": testid, "frame": of("--frame")}))
+}
+
+/// The ids of one kind that the page has in place of one that it doesn't
+/// have: `{was, now, selector | testid, role, name, times, shown, reacts}` for
+/// each. In `--selector "#cart .remove"` only `#cart` is replaced, and only by
+/// an id that has a `.remove` in it. An id that is on the page gives none: the
+/// step failed for another reason.
+pub const IDS_JS: &str = r#"(q) => {
+  const TEST = ['data-testid', 'data-test-id', 'data-test', 'data-qa'];
+  const docs = [];
+  const walk = (d) => { docs.push(d); for (const f of d.querySelectorAll('iframe,frame')) { let c = null; try { c = f.contentDocument; } catch (_) {} if (c) walk(c); } };
+  if (q.frame) {
+    let at = [document];
+    for (const part of q.frame.split('>>')) at = at.map((d) => { try { return d.querySelector(part.trim()).contentDocument; } catch (_) { return null; } }).filter(Boolean);
+    docs.push(...at);
+  } else walk(document);
+  const roots = [];
+  const open = (r) => { roots.push(r); for (const e of r.querySelectorAll('*')) if (e.shadowRoot) open(e.shadowRoot); };
+  docs.forEach(open);
+  const find = (sel) => {
+    let at = docs, els = [];
+    for (const part of sel.split('>>>')) { els = at.flatMap((r) => [...r.querySelectorAll(part)]); at = els.map((e) => e.shadowRoot).filter(Boolean); }
+    return els;
+  };
+  const values = (attrs) => new Set(roots.flatMap((r) => [...r.querySelectorAll(attrs.map((a) => `[${a}]`).join())].map((e) => attrs.map((a) => e.getAttribute(a)).find(Boolean))).filter(Boolean));
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const role = (e) => {
+    const t = e.localName, k = e.type;
+    if (e.getAttribute('role')) return e.getAttribute('role').trim().split(' ')[0];
+    if (t === 'a' && e.hasAttribute('href')) return 'link';
+    if (t === 'button' || t === 'summary' || t === 'input' && /^(button|submit|reset|image)$/.test(k)) return 'button';
+    if (t === 'select') return e.multiple || e.size > 1 ? 'listbox' : 'combobox';
+    if (t === 'input') return { checkbox: k, radio: k, range: 'slider', number: 'spinbutton', search: 'searchbox', file: 'file', hidden: 'hidden' }[k] || 'textbox';
+    return t === 'textarea' || e.isContentEditable ? 'textbox' : /^h[1-6]$/.test(t) ? 'heading' : t;
+  };
+  const name = (e) => {
+    const label = e.labels && e.labels[0] && e.labels[0].innerText;
+    const field = /^(input|select|textarea)$/.test(e.localName);
+    const text = field ? (/^(button|submit|reset)$/.test(e.type) ? e.value : e.placeholder) : e.textContent.length > 300 ? '' : e.innerText;
+    const s = norm(e.getAttribute('aria-label') || label || text || e.title || e.alt);
+    return s.length > 60 ? s.slice(0, 59) + '…' : s;
+  };
+  const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && e.ownerDocument.defaultView.getComputedStyle(e).visibility !== 'hidden'; };
+  const reacts = (e) => !!e.onclick || e.ownerDocument.defaultView.getComputedStyle(e).cursor === 'pointer';
+  const out = [];
+  const add = (was, now, how, els) => out.push({ was, now, ...how, role: role(els[0]), name: name(els[0]), times: els.length, shown: els.some(shown), reacts: els.some(reacts) });
+  if (q.testid) {
+    const on = values(TEST);
+    if (on.has(q.testid)) return [];
+    for (const v of on) add(q.testid, v, { testid: v }, roots.flatMap((r) => [...r.querySelectorAll(TEST.map((a) => `[${a}=${JSON.stringify(v)}]`).join())]));
+    return out;
+  }
+  const sel = q.selector;
+  const ID = /#((?:\\.|[\w-]|[^\x00-\x7f])+)|\[\s*(id|name|data-testid|data-test-id|data-test|data-qa)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s"']+))\s*\]|\[[^\]]*\]/g;
+  for (const m of sel.matchAll(ID)) {
+    const attr = m[1] ? 'id' : m[2];
+    if (!attr || /:not\([^)]*$/.test(sel.slice(0, m.index))) continue;
+    const was = m[1] ? m[1].replace(/\\(?:([0-9a-f]{1,6}) ?|(.))/gi, (_, h, c) => h ? String.fromCodePoint(parseInt(h, 16)) : c) : m[3] ?? m[4] ?? m[5];
+    const on = values([attr]);
+    if (on.has(was)) continue;
+    for (const v of on) {
+      const s = sel.slice(0, m.index) + (m[1] ? '#' + CSS.escape(v) : `[${attr}=${JSON.stringify(v)}]`) + sel.slice(m.index + m[0].length);
+      let els = [];
+      try { els = find(s); } catch (_) {}
+      if (els.length) add(was, v, { selector: s }, els);
+    }
+  }
+  return out;
+}"#;
+
+/// A suggestion that scores less has nothing in common with what the step
+/// looked for but its place: someone has to look at the page first.
+pub const CLOSE: f64 = 0.35;
+
+/// The ids that `IDS_JS` found, by how alike they are to the one that is
+/// gone, as `rank` gives its candidates: those that are close, and the others.
+/// A new id can be another word altogether (`#go`, now `#submit`), so of the
+/// others come first what the step can act on and no test names yet (`named`).
+pub fn by_id(found: &Value, want: &Wanted, named: impl Fn(&str) -> bool) -> [Vec<(String, String, f64)>; 2] {
+    let mut out: Vec<(bool, bool, (String, String, f64))> = Vec::new();
+    for f in found.as_array().into_iter().flatten() {
+        let word = |k: &str| f.get(k).and_then(Value::as_str).unwrap_or("");
+        let role = word("role");
+        if !want.fits.is_empty() && !want.fits.contains(&role) {
+            continue;
+        }
+        // What a click is hardly ever meant for: a field, or a box that does nothing.
+        let idle = want.clicks
+            && (FIELDS.contains(&role) || f["reacts"] != true && (!NAMED_ROLES.contains(&role) || role == "heading"));
+        let mut score = alike(&spaced(word("was")), &spaced(word("now")));
+        // A step that acts wants the one element with this id, and one that shows.
+        let hidden = f["shown"] == false;
+        if want.acts && hidden {
+            score -= 0.2;
+        }
+        if want.acts && f["times"].as_u64().is_some_and(|n| n > 1) {
+            score -= 0.15;
+        }
+        // The box around a button has half its id: `#detail` for `#detail-add`.
+        // With another number it is the same thing of another row.
+        if idle || numbers(word("was")) != numbers(word("now")) {
+            score = score.min(CLOSE - 0.01);
+        }
+        // A page has many ids for a step that reads: only those that no test names.
+        let taken = score < CLOSE && named(word("now"));
+        if score < CLOSE && hidden || taken && !want.acts {
+            continue;
+        }
+        let locator = match f["testid"].as_str() {
+            Some(id) => format!("--testid {}", crate::fix::quote(id)),
+            None => format!("--selector {}", crate::fix::quote(word("selector"))),
+        };
+        let name = word("name");
+        let element = if name.is_empty() { role.to_string() } else { format!("{role} {}", quote(name)) };
+        out.push((idle, taken, (element, locator, score.clamp(0.0, 1.0))));
+    }
+    out.sort_by(|(i, a, x), (j, b, y)| {
+        (i, a).cmp(&(j, b)).then(y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    let (close, far) = out.into_iter().map(|(.., c)| c).partition(|c| c.2 >= CLOSE);
+    [close, far]
+}
+
+/// Whether the text of the tests names an id: `#id`, `[id="id"]` or `--testid id`.
+pub fn names_id(tests: &str, id: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    !id.is_empty()
+        && tests.match_indices(id).any(|(at, _)| {
+            let (before, after) = (&tests[..at], &tests[at + id.len()..]);
+            let before = before.strip_suffix(['"', '\'']).unwrap_or(before);
+            !after.starts_with(word) && (before.ends_with(['#', '=']) || before.ends_with("--testid "))
+        })
 }
 
 #[cfg(test)]
@@ -217,7 +417,7 @@ mod tests {
         let ax =
             serde_json::json!([{"role": "link", "name": "Continue shopping"}, {"role": "StaticText", "name": "0"}]);
         assert_eq!(rank(&ax, &want, 3)[0].1, "--role link --name \"Continue shopping\"");
-        assert_eq!(wanted(&["--selector".into(), "#x".into()]), None);
+        assert_eq!(wanted(&["--selector".into(), ".x".into()]), None);
         // A step that fills in takes a field, not the label's text beside it.
         let form = serde_json::json!([
             {"role": "StaticText", "name": "Name"}, {"role": "textbox", "name": "Name"},
@@ -282,5 +482,63 @@ mod tests {
         assert_eq!(nodes[1], serde_json::json!({"role": "button", "name": "Subscibe \"now\"", "tree": true}));
         let want = wanted(&["--role".into(), "button".into(), "--name".into(), "Subscribe \"now\"".into()]).unwrap();
         assert_eq!(rank(&Value::Array(nodes), &want, 3)[0].0, "button \"Subscibe \\\"now\\\"\"");
+    }
+
+    #[test]
+    fn an_id_that_is_gone_finds_the_new_one() {
+        let words = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let name = |s: &str| wanted(&words(s)).and_then(|w| w.name);
+        assert_eq!(name("click --selector #addToCart"), Some("add to cart".into()));
+        assert_eq!(name("click --selector main>button#pay_now.big:enabled"), Some("pay now".into()));
+        assert_eq!(name("click --testid qty-101"), Some("qty 101".into()));
+        // The id of what holds the element says nothing about the element.
+        assert_eq!(name("click --selector #cart>.remove"), None);
+        assert_eq!(name("click --selector .card"), None);
+        assert!(ids(&words("click --selector .card")).is_none());
+        assert!(same_words("#cartCount", "#cart-count") && !same_words("#cart", "#cart-count"));
+        assert!(!same_words("#step1", "#step2") && !same_words("#", "."));
+        let found = |was: &str, now: &[(&str, &str, bool)]| {
+            let one = |(id, role, shown): &(&str, &str, bool)| {
+                serde_json::json!({"was": was, "now": id, "selector": format!("#{id}"), "role": role, "name": "",
+                    "times": 1, "shown": shown})
+            };
+            Value::Array(now.iter().map(one).collect())
+        };
+        let locators = |c: &[(String, String, f64)]| c.iter().map(|c| c.1.clone()).collect::<Vec<_>>();
+        let page = [("cart", "link", true), ("add-to-basket", "button", true), ("add-to-cart-form", "form", true)];
+        let [near, far] =
+            by_id(&found("add-to-cart", &page), &acting(&words("click --selector #add-to-cart")), |_| false);
+        assert_eq!(locators(&near), ["--selector #cart", "--selector #add-to-basket"]);
+        // The form around the button comes last.
+        assert_eq!(locators(&far), ["--selector #add-to-cart-form"]);
+        // Another word altogether: what a click can use, first what no test names.
+        let page = [
+            ("search", "button", true),
+            ("submit", "button", true),
+            ("old", "button", false),
+            ("q", "textbox", true),
+            ("total", "span", true),
+        ];
+        let named = |id: &str| names_id("click --selector \"#search\"\n", id);
+        let [near, far] = by_id(&found("go", &page), &acting(&words("click --selector #go")), named);
+        assert!(near.is_empty());
+        assert_eq!(locators(&far), ["--selector #submit", "--selector #search", "--selector #q", "--selector #total"]);
+        let [_, far] = by_id(&found("term", &page), &acting(&words("fill --selector #term x")), named);
+        assert_eq!(locators(&far), ["--selector #q"]);
+        let [_, far] = by_id(&found("sum", &page), &acting(&words("--selector #sum")), named);
+        assert_eq!(locators(&far), ["--selector #submit", "--selector #q", "--selector #total"]);
+        // Another number is another row, however alike the ids are.
+        let page = [("add-41", "button", true), ("add-row-40", "button", true)];
+        let [near, far] = by_id(&found("add-40", &page), &acting(&words("click --selector #add-40")), named);
+        assert_eq!(
+            (locators(&near), locators(&far)),
+            (vec!["--selector #add-row-40".into()], vec!["--selector #add-41".into()])
+        );
+        let rows = serde_json::json!([{"role": "button", "name": "Add 41"}, {"role": "button", "name": "Add"}]);
+        let near = rank(&rows, &wanted(&words("click --selector #add-40")).unwrap(), 3);
+        assert_eq!(locators(&near), ["--role button --name \"Add\""]);
+        let tests = "click --testid pay\nclick --testid \"buy\"\nclick --selector '[id=\"go\"]'\nexpect text send";
+        assert!(["pay", "buy", "go"].iter().all(|id| names_id(tests, id)));
+        assert!(!["pa", "send", "uy", ""].iter().any(|id| names_id(tests, id)));
     }
 }

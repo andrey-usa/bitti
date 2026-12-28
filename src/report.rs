@@ -49,7 +49,8 @@ fn failure_lines(out: &mut String, f: &Failure, indent: &str, file: &Path) {
         // Where the failing step is written (a flow's, maybe in a used file).
         let (file, line) = f.source.as_ref().map_or((file, f.line), |(p, l, _)| (p.as_path(), *l));
         if file.extension().is_none_or(|e| e != "feature") {
-            let _ = writeln!(out, "{indent}fix: bitti fix {}:{line} --use 1", rel(file));
+            let (look, n) = crate::fix::pick(&f.nearest);
+            let _ = writeln!(out, "{indent}fix: {look}bitti fix {}:{line} --use {n}", rel(file));
         }
     }
     if let Some(h) = &f.hint {

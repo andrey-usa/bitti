@@ -922,12 +922,10 @@ impl Runner {
         let action = inner.as_ref().map_or(&step.action, |(_, s)| &s.action);
         let nearest = if hangs {
             Vec::new()
-        } else if message.contains("no element") {
-            self.nearest(action, scope)
         } else if message.contains("is covered by") {
             self.uncover(&message)
         } else {
-            Vec::new()
+            self.nearest(action, scope, message.contains("no element"), suite)
         };
         let source = inner.map(|(file, s)| (file, s.line, s.text));
         Failure {
@@ -964,16 +962,47 @@ impl Runner {
         })
     }
 
-    /// What on the page comes closest to the element a step asked for.
-    fn nearest(&mut self, action: &Action, scope: &Scope) -> Vec<(String, String, f64)> {
+    /// What on the page comes closest to the element a step asked for. A step
+    /// that failed with its element there (`gone` is false) can still have an id
+    /// that the page doesn't have: `visible`, `count` and `wait` don't say so.
+    fn nearest(&mut self, action: &Action, scope: &Scope, gone: bool, suite: &Suite) -> Vec<(String, String, f64)> {
         let words = match action {
             Action::Command(w) | Action::Save { command: w, .. } => w.clone(),
             Action::Expect(Expect { subject: Subject::Target { flags, .. }, .. }) => flags.clone(),
-            Action::Optional(inner) => return self.nearest(inner, scope),
+            Action::Optional(inner) => return self.nearest(inner, scope, gone, suite),
             _ => return Vec::new(),
         };
         let words = scope.words(&words).unwrap_or(words);
-        let Some(want) = crate::nearest::wanted(&words) else { return Vec::new() };
+        let mut found = Value::Null;
+        if let Some(ids) = crate::nearest::ids(&words) {
+            found = self.command(&["eval".into(), format!("({})({ids})", crate::nearest::IDS_JS)]).unwrap_or_default();
+        }
+        // The page has the step's id, or the step goes by something else.
+        let same = found.as_array().is_none_or(Vec::is_empty);
+        if same && !gone {
+            return Vec::new();
+        }
+        let [mut near, far] = match same {
+            true => Default::default(),
+            false => {
+                let tests = suite.neighbours();
+                let named = |id: &str| crate::nearest::names_id(&tests, id);
+                crate::nearest::by_id(&found, &crate::nearest::acting(&words), named)
+            }
+        };
+        if let Some(want) = crate::nearest::wanted(&words) {
+            near.extend(self.alike(&want));
+            near.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+        }
+        if near.is_empty() {
+            near = far;
+        }
+        near.truncate(3);
+        near
+    }
+
+    /// The elements of the page whose names come closest to `want`'s.
+    fn alike(&mut self, want: &crate::nearest::Wanted) -> Vec<(String, String, f64)> {
         let mut nodes = match self.command(&["ax".into(), "--format".into(), "json".into()]) {
             Ok(Value::Array(a)) => a,
             _ => Vec::new(),
@@ -982,7 +1011,7 @@ impl Runner {
         if let Ok(Value::String(tree)) = self.command(&["ax".into(), "--limit".into(), "0".into()]) {
             nodes.extend(crate::nearest::from_tree(&tree));
         }
-        crate::nearest::rank(&Value::Array(nodes), &want, 3)
+        crate::nearest::rank(&Value::Array(nodes), want, 3)
     }
 
     /// A click under something else (a consent bar, a modal): what in it a

@@ -176,6 +176,18 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/framed":
             # A button inside a frame whose name a test misspells.
             return self.page('<iframe srcdoc="<button>Subscibe</button>"></iframe>')
+        if u.path == "/lamp":
+            # A product page that lost its Add button (`?add=1`: it has one, under a new name).
+            add = "<button onclick=\"document.body.append('Added')\">Add to basket</button>" if "add" in q else ""
+            return self.page('<nav><a href="/lamp">Cart</a> <span data-testid=basket-count>2</span></nav>'
+                             f'<h1>Desk lamp</h1>{add}')
+        if u.path == "/renamed":
+            # A page whose ids are not those that a test was written for.
+            return self.page('<a id=home href="/">Home</a><span id=basket-count data-testid=basket-count>2</span>'
+                             '<ul id=basket><li><button class=remove onclick="this.after(\'Removed\')">x</button></ul>'
+                             '<input id=coupon-code aria-label=Code>'
+                             '<button id=submit onclick="document.body.append(\'Sent\')">Send</button>'
+                             '<iframe srcdoc="<button id=news-ok>Yes</button>"></iframe>')
         if u.path == "/clicks":
             # A button whose handler keeps the page busy for 250 ms, and one that answers at once.
             return self.page('<button id=slow onclick="let t=performance.now();while(performance.now()-t<250){}">Slow</button>'

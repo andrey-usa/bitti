@@ -1484,6 +1484,143 @@ fn fix_puts_a_suggestion_into_the_failing_step() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// `fix --all` puts in what nobody has looked at: a new name on the same kind
+/// of element, and nothing that would make the step check something else.
+#[test]
+fn fix_all_keeps_a_step_that_would_test_something_else() {
+    use std::io::Write as _;
+    let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
+    let dir = own_dir("fix-all");
+    let bt = |args: &[&str]| bitti_in(&dir, args, &[]);
+    let before = "scenario \"Another role\"\n  goto /lamp\n  click --role button --name \"Add to cart\" --timeout-ms 300\n  \
+                  expect no text \"Try again\"\n\n\
+                  scenario \"An expect\"\n  goto /lamp\n  expect --role link --name \"My cart\" text is 2 --timeout-ms 300\n\n\
+                  scenario \"A test id\"\n  goto /lamp\n  click --testid cart-count --timeout-ms 300\n\n\
+                  scenario \"A new name\"\n  goto /lamp?add=1\n  click --role button --name \"Add to cart\" --timeout-ms 300\n  \
+                  expect text Added\n\n\
+                  scenario \"No role\"\n  goto /lamp\n  click --text \"Add to cart\" --timeout-ms 300\n";
+    let file = dir.join("t.bt");
+    std::fs::write(&file, before).unwrap();
+    let run = ["run", "t.bt", "--base-url", &site.1];
+    let (code, out) = bt(&run);
+    assert_eq!(code, 1, "{out}");
+    // Each of them has a suggestion that scores enough.
+    assert!(out.contains("0 passed, 5 failed"), "{out}");
+    assert_eq!(out.matches("1. link \"Cart\"").count(), 4, "{out}");
+    let kept = [
+        "t.bt:3 kept: --all doesn't change the role a step asks for, here button to link \"Cart\" \
+         (bitti fix t.bt:3 --use 1 does)\n",
+        "t.bt:8 kept: --all doesn't change what an expect looks at (bitti fix t.bt:8 --use 1 does)\n",
+        "t.bt:12 kept: --all doesn't replace a --testid with a name on the page, here link \"Cart\" \
+         (bitti fix t.bt:12 --use 1 does)\n",
+        "t.bt:21 kept: without a --role, --all takes a name only if its words are the same, here \"Add to cart\" to \
+         link \"Cart\" (bitti fix t.bt:21 --use 1 does)\n",
+    ];
+    let after = before.replace(
+        "goto /lamp?add=1\n  click --role button --name \"Add to cart\"",
+        "goto /lamp?add=1\n  click --role button --name \"Add to basket\"",
+    );
+    let (code, out) = bt(&["fix", "--all"]);
+    assert_eq!(code, 0, "{out}");
+    // In the order the scenarios ended in.
+    assert!(kept.iter().all(|k| out.contains(k)) && out.contains("t.bt:16\n  - click"), "{out}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+    // `all` over MCP is the same.
+    std::fs::write(&file, before).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bitti"))
+        .arg("mcp")
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let call = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "bitti_fix", "arguments": {"all": true}}});
+    writeln!(child.stdin.take().unwrap(), "{call}").unwrap();
+    let said = child.wait_with_output().unwrap().stdout;
+    let said: serde_json::Value = serde_json::from_slice(&said).unwrap();
+    assert_eq!(said["result"]["content"][0]["text"], out.as_str(), "{said}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+    // The missing button still fails its test, and the renamed one's passes.
+    let (code, out) = bt(&run);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("FAIL  t.bt:1") && out.contains("PASS  t.bt:14") && out.contains("1 passed, 4 failed"),
+        "{out}"
+    );
+    // Someone who looked can still take the suggestion.
+    let (code, out) = bt(&["fix", "t.bt:3", "--use", "1"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("+ click --role link --name Cart --timeout-ms 300"), "{out}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A step whose id was renamed gets the new one as a suggestion, whatever the
+/// step does and however little the two ids have in common.
+#[test]
+fn a_renamed_id_is_suggested() {
+    let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
+    let dir = own_dir("fix-ids");
+    let bt = |args: &[&str]| bitti_in(&dir, args, &[]);
+    // The step, what `fix` lists first for it, and the line `--all` leaves.
+    let cases = [
+        ("fill --selector \"#couponCode\" X", "--selector #coupon-code   1.00", "fill --selector #coupon-code X"),
+        ("click --selector \"#news_ok\"", "--selector #news-ok   1.00", "click --selector #news-ok"),
+        ("click --selector \"#cart .remove\"", "--selector \"#basket .remove\"", ""),
+        ("click --selector \"#go\"", "--selector #submit", ""),
+        ("wait --selector \"#cart-count\"", "--selector #basket-count", ""),
+        ("expect --selector \"#cart-count\" text is 2", "--selector #basket-count", ""),
+        ("expect --selector \"#cart-count\" visible", "--selector #basket-count", ""),
+        ("expect --selector \"#cart-count\" count is 1", "--selector #basket-count", ""),
+        ("expect --testid cart-count text is 2", "--testid basket-count", ""),
+    ];
+    let scenario = |i: usize, step: &str| format!("scenario \"s{i}\"\n  goto /renamed\n  {step} --timeout-ms 300\n\n");
+    let mut before: String = cases.iter().enumerate().map(|(i, c)| scenario(i, c.0)).collect();
+    // Another scenario names #home, so it is no likely new name for #go.
+    before += "scenario \"Home\"\n  goto /renamed\n  click --selector \"#home\"\n\n";
+    // The id is there: the step fails for another reason, and no id is suggested.
+    before += "scenario \"There\"\n  goto /renamed\n  expect --selector \"#basket-count\" text is 3 --timeout-ms 300\n";
+    let file = dir.join("t.bt");
+    std::fs::write(&file, &before).unwrap();
+    let run = ["run", "t.bt", "--base-url", &site.1];
+    let (code, out) = bt(&run);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("1 passed, 10 failed"), "{out}");
+    let (_, list) = bt(&["fix"]);
+    let of =
+        |i: usize| list.split(&format!("t.bt:{}  ", 4 * i + 3)).nth(1).unwrap_or("").split("t.bt:").next().unwrap();
+    for (i, (step, first, _)) in cases.iter().enumerate() {
+        let said = of(i);
+        let one = said.lines().nth(1).unwrap_or("");
+        assert!(one.contains("  1. ") && one.contains(first), "{step}: {said}\n{list}");
+    }
+    assert!(!list.contains("text is 3"), "{list}");
+    // Nothing in common: the list says so, and the first isn't taken unasked.
+    assert!(of(3).contains("none is close; look at the page, then bitti fix"), "{list}");
+    let (code, said) = bt(&["fix", "t.bt:15"]);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("--use <n>"), "{said}");
+    // `--all` takes an id with the same words, and no other.
+    let (code, said) = bt(&["fix", "--all"]);
+    assert_eq!(code, 0, "{said}");
+    let after: String = cases.iter().enumerate().fold(before.clone(), |text, (i, c)| {
+        if c.2.is_empty() {
+            text
+        } else {
+            text.replace(&scenario(i, c.0), &scenario(i, c.2))
+        }
+    });
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after, "{said}");
+    // Each of the others passes once its suggestion is taken.
+    for (i, case) in cases.iter().enumerate().filter(|(_, c)| c.2.is_empty()) {
+        let (code, said) = bt(&["fix", &format!("t.bt:{}", 4 * i + 3), "--use", "1"]);
+        assert_eq!(code, 0, "{}: {said}", case.0);
+    }
+    let (_, out) = bt(&run);
+    assert!(out.contains("10 passed, 1 failed"), "{out}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// A GET to the fixture site, its body.
 fn fetch(site: &Site, path: &str) -> String {
     use std::io::{Read, Write};

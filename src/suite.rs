@@ -639,6 +639,18 @@ pub fn needs_browser(suite: &Suite, steps: &[Step]) -> bool {
 }
 
 impl Suite {
+    /// The text of the test files beside this one and of those it uses.
+    pub fn neighbours(&self) -> String {
+        let dir = self.file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let beside = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        beside
+            .chain(self.uses.iter().map(|(_, p)| p.clone()))
+            .filter(|p| p.extension().is_some_and(|e| e == "bt" || e == "feature"))
+            .filter_map(|p| std::fs::read_to_string(p).ok())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Whether this scenario (with the file's `before each` and `after
     /// each`) needs a browser.
     pub fn scenario_needs_browser(&self, sc: &Scenario) -> bool {
