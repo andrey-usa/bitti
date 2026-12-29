@@ -5,7 +5,7 @@
 <!-- run -->
 ```console
 $ bitti --version
-bitti 0.9.3
+bitti 0.10.0
 ```
 
 Next: [your first test](tutorial.md), about five minutes long.

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
 ### Added
 
 - `fix` finds an element whose id was renamed. A step with `--selector "#id"`
@@ -19,6 +21,10 @@ All notable changes to this project are documented here. The format follows
   with 0. [The docs](docs/concepts/waiting.md#checks-that-something-is-gone) say
   what to write instead.
 
+### Changed
+
+- Built on navigera 0.23.4.
+
 ### Fixed
 
 - `fix --all` could point a step at another element, and the test then passed
@@ -27,6 +33,8 @@ All notable changes to this project are documented here. The format follows
   suggestion could make it a different test. [The guide](docs/guides/fix-a-test.md#take-a-suggestion)
   has the rules. The same goes for `all` in the MCP tool `bitti_fix`. `--use`
   still takes any suggestion.
+- One `click` was three on a page that keeps all mouse events to itself, such as
+  a drawing board or a focus trap. It is one now.
 - The skill said that any target has a `count`. It takes one `--selector`.
 
 ## [0.9.3] - 2026-12-28
