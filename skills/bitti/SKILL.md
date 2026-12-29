@@ -29,24 +29,22 @@ scenario "Adding a product counts it in the cart"
 - Top level: `base <url>`, `set NAME = value`, `before each`, `after each`,
   `scenario "name"`. Steps are indented under them.
 - A step is a navigera command: `goto /cart`, `click <target>`, `fill
-  <target> "text"`, `select <target> "option"` (its text or value; case and
-  spacing don't matter), `press Enter`, `check <target>`, `hover`,
-  `scroll`, `upload <target> file.txt`, `wait --text "Saved"`, `eval
-  "<js>"`, `dialog --accept`, `tab-select 1`. `bitti navigera
-  <command> --help` lists its flags.
+  <target> "text"`, `select <target> "option"` (its text or value),
+  `press Enter`, `check <target>`, `hover`, `scroll`, `upload <target>
+  file.txt`, `wait --text "Saved"`, `eval "<js>"`, `dialog --accept`,
+  `tab-select 1`. `bitti navigera <command> --help` lists its flags.
 - Targets are locators, never refs: `--role button --name "Pay"`, `--label
   Email`, `--text "Sign in"`, `--testid total`, `--placeholder Search`,
   `--selector "#id"`. `--nth 1` (0-based) picks among the matches of any but
   `--text`. Frames and shadow roots are searched for you.
-- Words split like a shell's: quote anything with spaces; inside double
-  quotes write `\"` for a quote; single quotes keep backslashes as written.
+- Words split like a shell's: quote anything with spaces; `\"` is a quote
+  inside double quotes; single quotes keep backslashes as written.
   `${NAME}` is a variable; any other `$` is just a `$`.
 - `save NAME = <command>` keeps a result (`save total = get text --testid
   total`), used later as `${total}`.
-- `print <command>` shows a result without checking or waiting: `print
-  get text --testid total`, `print ax --selector main` (the page as a
-  tree). Use it while you write: a failing `expect` shows only 300
-  characters of what it saw.
+- `print <command>` shows a result without checking or waiting: `print ax
+  --selector main` (the page as a tree). Use it while you write: a failing
+  `expect` shows only 300 characters of what it saw.
 - `optional <step>` may fail (a banner that only sometimes shows). A
   banner that comes back on every page needs its dismiss after each
   `goto`, not only in `before each`. `if <expect clause>` runs the steps
@@ -72,12 +70,11 @@ expect not --selector .toast visible
 - Comparisons: `is`, `contains`, `starts-with`, `ends-with`, `matches` (a
   regex, best in single quotes), `>`, `>=`, `<`, `<=`. An element's `text`,
   `value` or `attr <name>`, or a state: `visible hidden enabled disabled
-  checked unchecked focused editable empty`. `count` takes one `--selector`
-  and no other target (`--selector '[data-testid="row"]' count is 3`).
-  `not` negates any.
-- `expect not` and `hidden` also pass when the element was never there (its id
-  was renamed). Check first that it is there, then act, then check that it is
-  gone. `lint` has a note for an id that no other step needs.
+  checked unchecked focused editable empty`. `count` only takes a
+  `--selector` (`'[data-testid="row"]'` for a test id). `not` negates any.
+- `expect not` and `hidden` also pass on an element that was never there,
+  as after a rename. Check that it is there, act, then check that it is
+  gone. `lint` notes a check without that.
 - `text "…"` is visible text anywhere on the page.
 - `js --file check.js` runs a script beside the `.bt`: an expression, or
   a body that `return`s. It holds on a true value, or
@@ -104,9 +101,9 @@ scenario "A new user can be read back" @api
       expect json $.sent is true
 ```
 
-- A scenario of `http`, `exec` and their checks starts no browser: it runs
-  in milliseconds, and cookies an answer sets go with the next request. An
-  `auth` of `http` steps signs browser scenarios in too.
+- A scenario of `http`, `exec` and their checks starts no browser. Cookies
+  an answer sets go with the next request. An `auth` of `http` steps signs
+  browser scenarios in too.
 - `http` takes `--json`, `--body`, `--form name=value`, `--multipart
   name=value|name=@file`, `--query name=value`, `--user name:password`,
   `--bearer <token>`, `--header "Name: value"`. A 4xx/5xx fails the
@@ -131,16 +128,15 @@ EOF
 bitti lint cart.bt && bitti run cart.bt --base-url "$BASE_URL"
 ```
 
-An Electron desktop app instead of a site: `bitti run app.bt --electron
-./my-app` (its directory, with Electron in its `node_modules`, or its
-executable). No `goto`: each scenario starts in a fresh app's first
-window; a window the app opens becomes the current tab. `expect js --main
-"({ app }) => app.getName()" is my-app` checks the app's main process.
+An Electron app: `bitti run app.bt --electron ./my-app` (its directory,
+with Electron in its `node_modules`, or its executable). No `goto`: each
+scenario starts in a fresh app's first window; a window the app opens
+becomes the current tab. `expect js --main "({ app }) => app.getName()" is
+my-app` checks the app's main process.
 
-`lint` takes milliseconds and catches a misspelled step or flag before a
-browser starts. A failure names the line, what was expected and what was
-seen, the page and its title, and, when an element wasn't found, the
-closest ones on the page as locators:
+`lint` catches a misspelled step or flag in milliseconds, before a browser
+starts. A failure names the line, what was expected and seen, the page,
+and, when an element wasn't found, the closest ones as locators:
 
 ```text
 FAIL  cart.bt:3  Adding a product counts it in the cart  (5.2 s)
@@ -152,11 +148,10 @@ FAIL  cart.bt:3  Adding a product counts it in the cart  (5.2 s)
       fix: bitti fix cart.bt:5 --use 1
 ```
 
-Paste the locator in, or run the `fix` line (`--use 2` for the second).
-When a click changed nothing, the failure says so: add an `expect` for
-what shows the page is ready before the click. When the browser held a
-submit back, the note names the fields that failed their checks: fill
-them first.
+Run the `fix` line (`--use 2` for the second). When a click changed
+nothing, the failure says so: add an `expect` for what shows the page is
+ready before the click. When the browser held a submit back, the note
+names the fields to fill first.
 
 ## Looking at the page
 
@@ -165,7 +160,7 @@ One browser session keeps its state (cart, sign-in) between commands:
 ```bash
 bitti navigera -s look start
 bitti navigera -s look --raw goto "$BASE_URL/shop"
-bitti navigera -s look --raw ax           # the page as a tree
+bitti navigera -s look --raw ax   # the page as a tree
 bitti navigera -s look --raw eval "document.querySelector('#total').textContent"
 ```
 
@@ -178,8 +173,8 @@ Tags pick and mark scenarios: `--tag "smoke and not slow"`; `@skip` and
 `@fixme` aren't run, `@only` runs just those (an error under CI), `@slow`
 triples the checks' time, `@serial` runs alone. `-x` stops at the first
 failure, `--last-failed` runs what failed last time. `--headed --slowmo
-500` shows a run step by step; a `pause` step waits for Enter, the browser
-open to `navigera --attach` (the command is printed).
+500` shows a run step by step; a `pause` step waits for Enter and prints
+how to look at the open browser.
 
 Two-factor sign-in: `fill --label Code ${totp:SHOP_TOTP}` types the
 app's current code (SHOP_TOTP holds the base32 key or otpauth:// URI); for
