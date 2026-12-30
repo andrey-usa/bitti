@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-30
+
+### Changed
+
+- Built on navigera 0.23.6.
+
 ### Fixed
 
 - A limit for `lcp` or `cls` right after `goto` passed on pages that were too
@@ -13,6 +19,8 @@ All notable changes to this project are documented here. The format follows
   picture that took 1.5 seconds, `expect lcp < 1s` saw 20 ms. It waits for what
   the page is loading now. [The guide](docs/guides/speed.md) says what happens
   when that takes too long.
+- A click on a button that the page wires up a moment later is sent again. When
+  the machine stood still for part of a second, that second click never came.
 
 ## [0.10.0] - 2026-12-29
 
