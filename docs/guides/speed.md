@@ -32,6 +32,10 @@ PASS  tests/speed.bt:3  The practice shop is quick  (113 ms)
 
 Chrome keeps no answer that took less than 104 ms, so a limit for `inp` can't be lower than that.
 
+`lcp` and `cls` are about the whole page, so these checks wait for what it is loading. If a request or a font is still on its way when the step's time is up, the check goes by what is there and prints `checked early`. If the largest picture is missing, it fails.
+
+bitti can't know what a page starts to load later. Wait for that first, with a step such as `expect text "Reviews"`.
+
 The browser measures these itself. [Web Vitals](https://web.dev/articles/vitals) explains them, with the limits a good page keeps. When a check fails, it names the element behind the number.
 
 ## Test as a slower device

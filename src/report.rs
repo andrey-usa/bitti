@@ -87,6 +87,9 @@ pub fn console_line(r: &ScenarioResult) -> String {
             let _ = writeln!(out, "    {l}");
         }
     }
+    for n in r.notes.iter().filter(|n| n.starts_with(crate::runner::EARLY)) {
+        let _ = writeln!(out, "      {n}");
+    }
     if let Some(f) = &r.failure {
         failure_lines(&mut out, f, "      ", &r.file);
     } else if let Some(f) = r.retried.first() {

@@ -1255,6 +1255,37 @@ fn accessibility_is_checked_by_axe() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A budget right after `goto` is for the whole page, not for its first line:
+/// it waits for what the page is loading. With the largest picture still not
+/// there it fails; with a request open it can't know, and says so. What a
+/// click loads changes `lcp` no more.
+#[test]
+fn a_budget_waits_for_what_the_page_is_loading() {
+    let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };
+    let dir = std::env::temp_dir().join(format!("bt-late-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("late.bt");
+    std::fs::write(
+        &file,
+        "scenario \"Over\"\n  goto /largest-late?answer=700\n  expect lcp < 600 --timeout-ms 1500\n\n\
+         scenario \"Within\"\n  goto /largest-late?answer=700\n  expect lcp < 10s\n\n\
+         scenario \"No picture\"\n  goto /largest-late?picture=20000\n  expect lcp < 10s --timeout-ms 500\n\n\
+         scenario \"Open\"\n  goto /largest-late?answer=20000\n  expect lcp < 10s --timeout-ms 1500\n\n\
+         scenario \"Clicked\"\n  goto /largest-late?click=20000\n  expect lcp < 10s\n  click \"More\"\n  \
+         expect lcp < 10s --timeout-ms 1500\n",
+    )
+    .unwrap();
+    let (code, out) = bitti(&["run", file.to_str().unwrap(), "--base-url", &site.1]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("3 passed, 2 failed"), "{out}");
+    let over = out.split("expected lcp < 600 ms within 1500 ms; saw ").nth(1).unwrap_or_else(|| panic!("{out}"));
+    let saw: f64 = over.split(' ').next().unwrap().parse().unwrap();
+    assert!(saw >= 700.0 && over.lines().next().unwrap().ends_with("(h1)"), "{out}");
+    assert!(out.contains(" so far, and ") && out.contains("/held?ms=20000 is still loading"), "{out}");
+    assert!(out.contains("checked early: lcp was ") && out.contains("GET /held"), "{out}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn load_metrics_are_budgets() {
     let (Some(_turn), Some(site)) = (chrome(), own_site()) else { return };

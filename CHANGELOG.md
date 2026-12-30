@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A limit for `lcp` or `cls` right after `goto` passed on pages that were too
+  slow. It was checked as soon as the first line of the page was there: with a
+  picture that took 1.5 seconds, `expect lcp < 1s` saw 20 ms. It waits for what
+  the page is loading now. [The guide](docs/guides/speed.md) says what happens
+  when that takes too long.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added

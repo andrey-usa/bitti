@@ -416,6 +416,8 @@ pub struct Runner {
     /// The first error that the page's script threw since the last step
     /// that acted, as navigera notes it.
     threw: Option<String>,
+    /// What a budget that held was checked too early for (see [`CAN_GROW`]).
+    grows: Option<String>,
 }
 
 impl Runner {
@@ -459,6 +461,7 @@ impl Runner {
             bare: false,
             shot_watch: None,
             threw: None,
+            grows: None,
         }
     }
 
@@ -1756,6 +1759,7 @@ impl Runner {
             let left = deadline.saturating_duration_since(Instant::now());
             let (holds, actual) = self.check(e, &value, scope, left)?;
             if holds != e.negate {
+                scope.notes.extend(self.grows.take());
                 // The file that came: `${download.path}`, `${download.name}`.
                 if let (Subject::Download(_) | Subject::DownloadCompare { .. }, false) = (&e.subject, e.negate) {
                     let name = Path::new(&actual).file_name().map(|n| n.to_string_lossy().into_owned());
@@ -2378,7 +2382,12 @@ impl Runner {
             Subject::Metric(name) => {
                 // navigera's `vitals`: every number as the browser measured
                 // it, with the element behind LCP, CLS and INP.
-                let v = self.command(&["vitals".into()])?;
+                let asked = Instant::now();
+                let seen = self.outcome(&["vitals".into()])?;
+                self.threw = self.threw.take().or_else(|| threw(&seen));
+                let Outcome { result: v, notes, .. } = seen;
+                // It names the number: after a click `lcp` is final.
+                let open = notes.into_iter().find(|n| n.ends_with(CAN_GROW) && n.contains(&format!("`{name}`")));
                 let behind = match name.as_str() {
                     "lcp" => v["lcp_element"].as_str(),
                     "inp" => v["inp_element"].as_str(),
@@ -2389,6 +2398,24 @@ impl Runner {
                     Some(n) => {
                         let actual = format!("{}", (n * 1000.0).round() / 1000.0);
                         let held = compare(&actual, e.matcher, value);
+                        // These two grow until the page has all it loads: a
+                        // limit that holds before then may not in the end.
+                        let limit = matches!(e.matcher, Matcher::Lt | Matcher::Le) != e.negate;
+                        if limit && held != e.negate {
+                            // Again, if there is time for another look.
+                            if open.is_some() && asked.elapsed() + POLL < left {
+                                return Ok((e.negate, format!("{actual} so far")));
+                            }
+                            let open = open.as_deref().map(|open| open.split("; ").next().unwrap_or(open));
+                            match open.filter(|_| name == "lcp").and_then(|open| open.strip_prefix(STILL_LOADING)) {
+                                // The largest thing on the page is not there
+                                // yet: it comes after the limit, or never.
+                                Some(picture) => {
+                                    return Ok((e.negate, format!("{actual} so far, and {picture} is still loading")))
+                                }
+                                None => self.grows = open.map(|open| format!("{EARLY}{name} was {actual}, but {open}")),
+                            }
+                        }
                         match behind {
                             Some(el) if held == e.negate => (held, format!("{actual} ({el})")),
                             _ => (held, actual),
@@ -2969,8 +2996,8 @@ fn describe(e: &Expect, value: &str, actual: &str, limit: Duration) -> String {
 }
 
 /// How a `print` step's output starts in a scenario's notes, which the
-/// console shows (other notes, optional steps that didn't happen, it
-/// doesn't).
+/// console shows (optional steps that didn't happen it doesn't, see also
+/// [`EARLY`]).
 pub const PRINTED: &str = "print at line ";
 
 /// The most a `print` shows: a page's tree is long, and what the test
@@ -3021,6 +3048,18 @@ const LOOK: Duration = Duration::from_secs(5);
 
 /// What `expect no errors` saw on a page that was too busy to answer.
 const TOO_BUSY: &str = "the page was too busy to say";
+
+/// How the note begins of a budget that held while the page was still waiting
+/// for an answer, which may have changed it. The console shows it.
+pub const EARLY: &str = "checked early: ";
+
+/// How navigera's note ends when `vitals` came before the page had all it
+/// loads: a request or a picture took too long to wait for.
+const CAN_GROW: &str = "can still grow: `vitals` again";
+
+/// How it starts when that is a picture in view, larger than all that is
+/// there.
+const STILL_LOADING: &str = "still loading: ";
 
 /// The error that the page's script threw while a command ran, if any.
 fn threw(outcome: &Outcome) -> Option<String> {

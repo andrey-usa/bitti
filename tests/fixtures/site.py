@@ -192,6 +192,19 @@ class Handler(BaseHTTPRequestHandler):
             # A button whose handler keeps the page busy for 250 ms, and one that answers at once.
             return self.page('<button id=slow onclick="let t=performance.now();while(performance.now()-t<250){}">Slow</button>'
                              '<button id=quick onclick="this.textContent=\'Done\'">Quick</button>')
+        if u.path == "/largest-late":
+            # A line at once, and later: a heading that comes with a request
+            # (?answer=ms), or a picture (?picture=ms) that a script puts in,
+            # or a click (?click=ms).
+            if "click" in q:
+                return self.page(f"""<p>First line</p><button onclick="big.innerHTML='<img src=/held?ms={q['click'][0]} width=600 height=400>'">More</button><div id=big></div>""")
+            put = (f"fetch('/held?ms={q['answer'][0]}').then(() => {{ big.innerHTML = '<h1 style=\"font-size:80px\">Here</h1>' }})"
+                   if "answer" in q else
+                   f"onload = () => {{ big.innerHTML = '<img src=\"/held?ms={q['picture'][0]}\" width=600 height=400>' }}")
+            return self.page(f"<p>First line</p><div id=big></div><script>{put}</script>")
+        if u.path == "/held":
+            time.sleep(int(q["ms"][0]) / 1000)
+            return self.page("")
         if u.path == "/a11y":
             # An image without alt and a button without a name, outside #ok.
             return self.page('<main><h1>Gallery</h1><section id=ok><p>Fine here.</p></section>'
