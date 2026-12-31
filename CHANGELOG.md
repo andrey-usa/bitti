@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-31
+
+### Changed
+
+- Built on navigera 0.23.7.
+
+### Fixed
+
+- With `--engine lightpanda` and more than one worker, two workers could end
+  up in one browser when both started theirs at the same moment. A test then
+  failed as soon as the other worker closed that browser. Each has its own now.
+
 ## [0.10.1] - 2026-12-30
 
 ### Changed
