@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.3] - 2027-01-01
+
+### Changed
+
+- Built on navigera 0.23.8.
+
+### Fixed
+
+- With Lightpanda 1.0.12, on a page that has replaced `setTimeout` (a fake
+  clock for example), each click took up to a second longer. The browser's own
+  timer is in another place in that version, and bitti waited for the page's.
+- A test with `--engine lightpanda` failed with "address already in use" when
+  another program had the browser's port for just a moment. The browser is
+  started again on another port now.
+
 ## [0.10.2] - 2026-12-31
 
 ### Changed
