@@ -189,9 +189,14 @@ class Handler(BaseHTTPRequestHandler):
                              '<button id=submit onclick="document.body.append(\'Sent\')">Send</button>'
                              '<iframe srcdoc="<button id=news-ok>Yes</button>"></iframe>')
         if u.path == "/clicks":
-            # A button whose handler keeps the page busy for 250 ms, and one that answers at once.
-            return self.page('<button id=slow onclick="let t=performance.now();while(performance.now()-t<250){}">Slow</button>'
-                             '<button id=quick onclick="this.textContent=\'Done\'">Quick</button>')
+            # A button whose handler keeps the page busy for 6 s, and one that
+            # answers at once. With ?unkept the browser counts a click it kept
+            # no time of, as after one that took under 104 ms: how long a real
+            # one takes is up to the machine.
+            unkept = "<script>Object.defineProperty(performance, 'interactionCount', {value: 1})</script>"
+            return self.page('<button id=slow onclick="let t=performance.now();while(performance.now()-t<6000){}">Slow</button>'
+                             '<button id=quick onclick="this.textContent=\'Done\'">Quick</button>'
+                             + (unkept if u.query == "unkept" else ""))
         if u.path == "/largest-late":
             # A line at once, and later: a heading that comes with a request
             # (?answer=ms), or a picture (?picture=ms) that a script puts in,

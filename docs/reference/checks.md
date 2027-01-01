@@ -40,7 +40,7 @@ A check is a step that starts with `expect`. It waits until it holds, up to 5 se
 | Check | What it looks at |
 |---|---|
 | `expect --label Email visible` | Its state: `visible`, `hidden`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable` or `empty` |
-| `expect --testid total text is "$36.00"` | Its text |
+| `expect --testid total text is "$36.00"` | Its text, as it shows. A line break counts as a space |
 | `expect --label Email value contains @` | What is in the field |
 | `expect --text Docs attr href ends-with /docs` | One of its attributes |
 | `expect --testid badge style color is "rgb(0, 128, 0)"` | Its look, as the browser computed it |

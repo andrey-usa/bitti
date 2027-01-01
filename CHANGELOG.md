@@ -6,14 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.10.3] - 2027-01-01
+## [0.10.3] - 2027-01-02
 
 ### Changed
 
-- Built on navigera 0.23.8.
+- Built on navigera 0.23.9.
 
 ### Fixed
 
+- `keydown Shift` goes with the clicks, drags and keys after it until `keyup`.
+  The page saw them without Shift before, so a test could not select a range.
+- A step waited for a hidden element until its time was up when a visible one
+  that fits as well came a moment later. It takes the visible one now. With a
+  dialog open, it takes the button in it, not the same one behind it.
+- A text check takes a line break, an indent or a no-break space for a space:
+  `text contains "Memory 416 GiB"` holds where the page shows that on two
+  lines. So does `expect text`, and `expect no text` finds such a text too. A
+  pattern (`matches`) still sees the text as it is.
+- A page that replaced `setTimeout` after the first step on it, as a fake clock
+  does, lost its own with the next step. It keeps it now.
 - With Lightpanda 1.0.12, on a page that has replaced `setTimeout` (a fake
   clock for example), each click took up to a second longer. The browser's own
   timer is in another place in that version, and bitti waited for the page's.

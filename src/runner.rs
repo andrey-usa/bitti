@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use navigera::protocol::{parse_args, Command, Driver, Outcome, SessionConfig};
 use serde_json::Value;
 
-use crate::expect::{compare, Expect, HttpRead, Matcher, Prop, RequestRead, Shot, Subject};
+use crate::expect::{compare, compare_text, Expect, HttpRead, Matcher, Prop, RequestRead, Shot, Subject};
 use crate::suite::{interpolate, Action, Scenario, Step, Suite};
 
 /// The state each `auth` block saved this run (or an earlier one within
@@ -1642,7 +1642,7 @@ impl Runner {
             // `expect not text`: the read is an eval over the top-level
             // documents; the wait is its exact mirror on the success side.
             Subject::Text { text: t, within: None } if e.negate => format!(
-                "(() => {{ try {{ const t = {}; const docs = [document];                  for (const f of document.querySelectorAll('iframe,frame')) {{ try {{ if (f.contentDocument) docs.push(f.contentDocument); }} catch (_) {{}} }}                  return !docs.some((d) => d.body && d.body.innerText.includes(t)); }} catch (_) {{ return true; }} }})()",
+                "(() => {{ try {{ {WAKE_SPACED}const t = __btSpaced({}); const docs = [document];                  for (const f of document.querySelectorAll('iframe,frame')) {{ try {{ if (f.contentDocument) docs.push(f.contentDocument); }} catch (_) {{}} }}                  return !docs.some((d) => d.body && __btSpaced(d.body.innerText).includes(t)); }} catch (_) {{ return true; }} }})()",
                 serde_json::to_string(&scope.word(t)?).unwrap_or_default()
             ),
             Subject::Target { flags, prop } => {
@@ -1655,6 +1655,7 @@ impl Runner {
                 let value_j = serde_json::to_string(value).unwrap_or_default();
                 let m = e.matcher.word();
                 let cmp = |actual: &str| format!("__btCmp(({actual}), {m:?}, {value_j})");
+                let cmp_text = |actual: &str| format!("__btCmpText(({actual}), {m:?}, {value_j})");
                 let holds = match prop {
                     Prop::State(state) if state == "visible" => {
                         format!("__btVisible(__btFirst({sel}))")
@@ -1692,7 +1693,7 @@ impl Runner {
                         return Ok(None)
                     }
                     Prop::Count => cmp(&format!("String(__btAll({sel}).length)")),
-                    Prop::Text => cmp(&format!(
+                    Prop::Text => cmp_text(&format!(
                         "(__btFirst({sel}) ? (__btFirst({sel}).innerText ?? __btFirst({sel}).textContent ?? '') : '').trim()"
                     )),
                     Prop::Value => cmp(&format!("(__btFirst({sel}) ? String(__btFirst({sel}).value ?? '') : '').trim()")),
@@ -1706,7 +1707,7 @@ impl Runner {
                     )),
                     _ => return Ok(None),
                 };
-                format!("(() => {{ try {{ {WAKE_DEEP}{WAKE_CMP} return ({holds}) !== {negate}; }} catch (_) {{ return true; }} }})()")
+                format!("(() => {{ try {{ {WAKE_DEEP}{WAKE_CMP}{WAKE_SPACED}{WAKE_CMP_TEXT} return ({holds}) !== {negate}; }} catch (_) {{ return true; }} }})()")
             }
             _ => return Ok(None),
         };
@@ -2302,7 +2303,7 @@ impl Runner {
                 match self.command(&words) {
                     Ok(v) => {
                         let inside = v.as_str().unwrap_or("").to_string();
-                        (inside.contains(&t), inside)
+                        (compare_text(&inside, Matcher::Contains, &t), inside)
                     }
                     Err(err) => (false, err),
                 }
@@ -2312,7 +2313,7 @@ impl Runner {
                 if e.negate {
                     // Gone everywhere a user could read it: look now, again later.
                     let js = format!(
-                        "(() => {{ const t = {}; const docs = [document]; for (const f of document.querySelectorAll('iframe,frame')) {{ try {{ if (f.contentDocument) docs.push(f.contentDocument); }} catch (_) {{}} }} return docs.some((d) => d.body && d.body.innerText.includes(t)); }})()",
+                        "(() => {{ {WAKE_SPACED}const t = __btSpaced({}); const docs = [document]; for (const f of document.querySelectorAll('iframe,frame')) {{ try {{ if (f.contentDocument) docs.push(f.contentDocument); }} catch (_) {{}} }} return docs.some((d) => d.body && __btSpaced(d.body.innerText).includes(t)); }})()",
                         serde_json::to_string(&t).unwrap_or_default()
                     );
                     let v = self.command(&["eval".into(), js])?;
@@ -2742,7 +2743,11 @@ impl Runner {
                                     Value::Null => String::new(),
                                     other => other.to_string(),
                                 };
-                                (compare(&actual, e.matcher, value), actual)
+                                let held = match prop {
+                                    Prop::Text => compare_text(&actual, e.matcher, value),
+                                    _ => compare(&actual, e.matcher, value),
+                                };
+                                (held, actual)
                             }
                             Err(err) => (false, err),
                         }
@@ -2802,6 +2807,12 @@ const __btCmp = (actual, m, expected) => { actual = String(actual); switch (m) {
   default: return false;
 } };
 "#;
+
+/// `one_spaced()` and `compare_text()` mirrored in the page.
+const WAKE_SPACED: &str = "const __btSpaced = (s) => String(s).replace(/\\s+/g, ' ');\n";
+const WAKE_CMP_TEXT: &str =
+    "const __btCmpText = (actual, m, expected) => ['is', 'contains', 'starts-with', 'ends-with'].includes(m) \
+    ? __btCmp(__btSpaced(actual), m, __btSpaced(expected)) : __btCmp(actual, m, expected);\n";
 
 /// `expect screenshot`'s page-quiet clock: from document start in every
 /// tab, the time of the page's own last DOM change. bitti's freeze

@@ -874,6 +874,32 @@ pub fn compare(actual: &str, m: Matcher, expected: &str) -> bool {
     }
 }
 
+/// A text as it reads: any run of white space (a line break, a no-break
+/// space, an indent) is one space.
+pub fn one_spaced(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c.is_whitespace() {
+            false => out.push(c),
+            true if out.ends_with(' ') => {}
+            true => out.push(' '),
+        }
+    }
+    out
+}
+
+/// `compare` for what an element shows: where a line breaks is the layout's
+/// choice, so white space counts as [`one_spaced`] on both sides. A pattern
+/// (`matches`) gets the text as it is.
+pub fn compare_text(actual: &str, m: Matcher, expected: &str) -> bool {
+    match m {
+        Matcher::Is | Matcher::Contains | Matcher::StartsWith | Matcher::EndsWith => {
+            compare(&one_spaced(actual), m, &one_spaced(expected))
+        }
+        _ => compare(actual, m, expected),
+    }
+}
+
 /// `compare` for a value read from JSON: an object or an array written as
 /// JSON is compared as JSON, `is` whole (key order and `1` vs `1.0` aside)
 /// and `contains` as a part of it (the keys it names, with values that
@@ -1115,6 +1141,20 @@ mod tests {
         assert!(!compare("abc", Matcher::Gt, "3"));
         assert!(compare("ORD-123", Matcher::Matches, "^ORD-[0-9]+$"));
         assert!(compare("http://x/cart", Matcher::EndsWith, "/cart"));
+        // What an element shows: a line break, an indent or a no-break space
+        // is a space; a pattern sees the text as it is.
+        for (m, expected) in [
+            (Matcher::Is, "Memory 416 GiB in use"),
+            (Matcher::Is, "Memory\n416 GiB\n  in use"),
+            (Matcher::Contains, "Memory 416 GiB"),
+            (Matcher::StartsWith, "Memory 416"),
+            (Matcher::EndsWith, "GiB in use"),
+            (Matcher::Matches, "^Memory\n416\u{a0}GiB"),
+        ] {
+            assert!(compare_text("Memory\n416\u{a0}GiB \n in use", m, expected), "{m:?} {expected:?}");
+        }
+        assert!(!compare_text("Memory\n416 GiB", Matcher::Contains, "Memory416"));
+        assert!(!compare_text("Memory", Matcher::Contains, " "));
     }
 
     #[test]

@@ -1302,29 +1302,23 @@ fn load_metrics_are_budgets() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("1 passed") && out.contains("1 failed"), "{out}");
     assert!(out.contains("expected lcp < 0.001 ms within 200 ms; saw "), "{out}");
-    // INP: the slowest click so far, named; under what Chrome keeps, a pass.
+    // INP: the slowest click so far, named. One budget for both clicks: a
+    // machine that stands still for a moment makes the quick one take half a
+    // second, and the slow one keeps the page busy for twice the budget.
     std::fs::write(
         &file,
-        "scenario \"Quick enough\"\n  goto /clicks\n  click --text Quick\n  expect text Done\n  expect inp < 200ms\n\n\
-         scenario \"Too slow\"\n  goto /clicks\n  click --text Slow\n  expect inp < 200ms --timeout-ms 300\n\n\
-         scenario \"Finer than the browser keeps\"\n  goto /clicks\n  click --text Quick\n  expect inp < 50ms\n",
+        "scenario \"Quick enough\"\n  goto /clicks\n  click --text Quick\n  expect text Done\n  expect inp < 3s\n\n\
+         scenario \"Too slow\"\n  goto /clicks\n  click --text Slow\n  expect inp < 3s --timeout-ms 300\n\n\
+         scenario \"Finer than the browser keeps\"\n  goto /clicks?unkept\n  expect inp < 50ms\n",
     )
     .unwrap();
-    // A quick click on a loaded machine can take over the 104 ms Chrome
-    // keeps (112 ms seen with two runs at once on macOS): then the budget
-    // is checked and missed, not refused. Measured again, three times at
-    // most, as navigera's own vitals test does.
-    let mut out = String::new();
-    for _ in 0..3 {
-        let (code, o) = bitti(&["run", file.to_str().unwrap(), "--base-url", &site.1]);
-        assert_eq!(code, 1, "{o}");
-        out = o;
-        if out.contains("a budget under 104 ms can't be checked") {
-            break;
-        }
-    }
+    let (code, out) = bitti(&["run", file.to_str().unwrap(), "--base-url", &site.1]);
+    assert_eq!(code, 1, "{out}");
     assert!(out.contains("1 passed") && out.contains("2 failed"), "{out}");
-    assert!(out.contains("expected inp < 200 ms within 300 ms; saw ") && out.contains("(#slow)"), "{out}");
+    // (The last one: on GitHub an `::error` line says it first, in its own way.)
+    let (_, slow) = out.rsplit_once("expected inp < 3000 ms within 300 ms; saw ").unwrap_or_else(|| panic!("{out}"));
+    let saw: f64 = slow.split(' ').next().unwrap().parse().unwrap();
+    assert!((6000.0..12000.0).contains(&saw) && slow.lines().next().unwrap().ends_with("(#slow)"), "{out}");
     assert!(out.contains("a budget under 104 ms can't be checked"), "{out}");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -2578,6 +2572,31 @@ fn a_saved_state_is_loaded_from_where_it_was_saved() {
     let (code, out) = bitti_in(&dir, &["run", "tests", "--base-url", &site.1], &[]);
     assert_eq!(code, 0, "{out}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A line break in what an element shows is a space to a check, in the read
+/// and in the wait for it; a held key goes with a click; and a button that
+/// shows later is taken, not its hidden twin.
+#[test]
+fn checks_read_over_line_breaks_and_clicks_take_held_keys_and_late_buttons() {
+    let (Some(_turn), Some(site)) = (chrome(), site()) else { return };
+    let dir = own_dir("as-a-user");
+    let page = "data:text/html,<p id=s>Memory<br>416&nbsp;GiB</p><p id=log></p><button id=a>Row</button><div hidden><button>Go</button></div><script>a.onclick=e=>{log.append('shift='+e.shiftKey)};setTimeout(()=>{s.innerHTML='Memory<br>512 GiB';const b=document.createElement('button');b.textContent='Go';b.onclick=()=>log.append('went');document.body.append(b)},900)</script>";
+    let file = dir.join("user.bt");
+    let passes = format!(
+        "scenario \"Passes\"\n  goto \"{page}\"\n  expect --selector \"#s\" text is \"Memory 416 GiB\"\n  \
+         expect text \"Memory 416 GiB\"\n  expect text \"Memory 416\" --within --selector \"#s\"\n  \
+         keydown Shift\n  click --selector \"#a\"\n  keyup Shift\n  \
+         expect --selector \"#log\" text is \"shift=true\"\n  \
+         expect --selector \"#s\" text starts-with \"Memory 512\"\n  expect no text \"Memory 416\"\n  \
+         click --role button --name Go\n  expect --selector \"#log\" text ends-with \"went\"\n"
+    );
+    let fails = format!("\nscenario \"Fails\"\n  goto \"{page}\"\n  expect no text \"Memory 416\" --timeout-ms 200\n");
+    std::fs::write(&file, passes + &fails).unwrap();
+    let (code, out) = bitti(&["run", file.to_str().unwrap(), "--base-url", &site.1]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("1 passed") && out.contains("1 failed") && out.contains("expect no text"), "{out}");
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// `expect no errors` sees an error of the step just before it: Chrome tells
