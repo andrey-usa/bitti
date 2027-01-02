@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Built on navigera 0.23.10.
+
 ## [0.10.3] - 2027-01-02
 
 ### Changed
